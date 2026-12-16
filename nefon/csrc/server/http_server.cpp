@@ -794,7 +794,7 @@ struct OpenAiHttpServer::BatchScheduler {
                             as.step_ctr = 1;
                             as.emitted = 1;
                             as.was_batched = (s != 0 || !active.empty());
-                            as.spec_bucket = (as.job->prompt_ids.size() >= 2048) ? 1 : 0;
+                            as.spec_bucket = AdaptiveSpecController::context_bucket(as.job->prompt_ids.size());
                             as.spec.init(owner.engine_.has_spec_drafter(), owner.engine_.spec_max_draft_k(),
                                          as.job->sp.temperature, static_cast<int>(as.job->prompt_ids.size()),
                                          as.job->has_explicit_seed, owner.calibrated_m1_ms_[as.spec_bucket]);
@@ -992,6 +992,9 @@ void OpenAiHttpServer::run() {
             {"max_batch_slots", engine_.max_batch_slots()},
             {"drafter", drafter},
             {"photon_enabled", engine_.has_photon()},
+            {"lora_enabled", engine_.has_lora()},
+            {"lora_rank", engine_.lora_rank()},
+            {"lora_vram_mib", std::round(engine_.vram_lora_mib() * 100.0) / 100.0},
             {"web_fetch_enabled", cfg_.web_fetch_enabled},
             {"web_search_enabled", cfg_.web_search_enabled},
             {"busy", busy_.load()},
@@ -1015,7 +1018,17 @@ void OpenAiHttpServer::run() {
                 {"spill_enabled", engine_.prefix_ring().disk_spill().enabled()},
                 {"l3_hits", engine_.prefix_ring().disk_spill().l3_kv_hits()},
                 {"l3_spills", engine_.prefix_ring().disk_spill().l3_spills()},
-                {"spill_mib", std::round(engine_.prefix_ring().disk_spill().total_bytes() / 104857.6) / 10.0}
+                {"spill_mib", std::round(engine_.prefix_ring().disk_spill().total_bytes() / 104857.6) / 10.0},
+                {"last_restore_ms", engine_.prefix_ring().last_restore_ms()},
+                {"last_restore_copied_chunks", engine_.prefix_ring().last_restore_copied_chunks()},
+                {"last_restore_skipped_chunks", engine_.prefix_ring().last_restore_skipped_chunks()},
+                {"total_restores", engine_.prefix_ring().total_restores()},
+                {"total_restore_ms", engine_.prefix_ring().total_restore_ms()},
+                {"kv_chunk_bytes", engine_.prefix_ring().kv_chunk_bytes()},
+                {"tail_slots", engine_.prefix_ring().tail_slots()},
+                {"tail_captures", engine_.prefix_ring().tail_captures()},
+                {"tail_hits", engine_.prefix_ring().tail_hits()},
+                {"last_tail_restore_ms", engine_.prefix_ring().last_tail_restore_ms()}
             }},
             {"totals", {
                 {"requests", req_count_.load()},
@@ -1106,6 +1119,9 @@ void OpenAiHttpServer::run() {
             {"dflash2_vram_mib", engine_.vram_dflash2_mib()},
             {"mtp_enabled", engine_.has_mtp()},
             {"photon_enabled", engine_.has_photon()},
+            {"lora_enabled", engine_.has_lora()},
+            {"lora_rank", engine_.lora_rank()},
+            {"lora_vram_mib", std::round(engine_.vram_lora_mib() * 100.0) / 100.0},
             {"photon_dsa_enabled", engine_.has_photon() && std::getenv("HF_PHOTON_DSA") != nullptr && std::atoi(std::getenv("HF_PHOTON_DSA")) != 0},
             {"photon_threshold", cfg_.photon_threshold},
             {"photon_vram_mib", engine_.vram_photon_mib()},
@@ -1580,7 +1596,7 @@ void OpenAiHttpServer::run() {
                 // Self-tuning DFly2 adaptive controller: active across ALL temperatures (Prose, Vietnamese,
                 // <think> reasoning, Coding, JSON) with dynamic K ladder (5 <-> 3 <-> 2 <-> M=1 CUDA Graph)!
                 AdaptiveSpecController spec;
-                const int spec_bucket = (prompt_ids.size() >= 2048) ? 1 : 0;
+                const int spec_bucket = AdaptiveSpecController::context_bucket(prompt_ids.size());
                 spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                           static_cast<int>(prompt_ids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
                 while (cont) {
@@ -2086,7 +2102,7 @@ void OpenAiHttpServer::run() {
                     }
 
                     AdaptiveSpecController spec;
-                    const int spec_bucket = (pids.size() >= 2048) ? 1 : 0;
+                    const int spec_bucket = AdaptiveSpecController::context_bucket(pids.size());
                     spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                               static_cast<int>(pids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
                     while (cont && sink.is_writable()) {
@@ -2461,7 +2477,7 @@ void OpenAiHttpServer::run() {
                 }
 
                 AdaptiveSpecController spec;
-                const int spec_bucket = (prompt_ids.size() >= 2048) ? 1 : 0;
+                const int spec_bucket = AdaptiveSpecController::context_bucket(prompt_ids.size());
                 spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                           static_cast<int>(prompt_ids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
                 while (cont) {
@@ -2814,7 +2830,7 @@ void OpenAiHttpServer::run() {
                     }
 
                     AdaptiveSpecController spec;
-                    const int spec_bucket = (pids.size() >= 2048) ? 1 : 0;
+                    const int spec_bucket = AdaptiveSpecController::context_bucket(pids.size());
                     spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                               static_cast<int>(pids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
                     while (cont && sink.is_writable()) {

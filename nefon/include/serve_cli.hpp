@@ -36,6 +36,13 @@ struct ServeCliOptions {
     int photon_dsa_debug = -1;          // -1 = unset; 0/1
     bool vram_arena_explicit = false;
     bool photon_threshold_explicit = false;
+
+    // Qwen4Exp (Qwen3.8-Flash-Next) tuning & speculative drafter flags
+    float moe_tail_skip = 0.0f;         // 0.0 = 100% lossless; e.g. 0.06 skips cold VRAM misses with weight < 0.06
+    std::string hc_quant = "q8";        // "q8" (default, lossless), "q4" (-300 MiB opt-in), "bf16"
+    std::string draft_model_path;       // Optional compact GGUF draft model for speculative decoding
+    std::string mmproj_path;            // Optional GGUF multimodal vision projector (mmproj-*.gguf)
+    int photon_compress = 0;            // 0 = default (4); 2, 4, or 8 for Qwen4Exp Post-L2 PHOTON
 };
 
 inline void apply_serve_cli_env(const ServeCliOptions& opt) {
@@ -167,6 +174,12 @@ inline ServeCliOptions parse_serve_cli(int argc, const char* const* argv) {
         else if (a == "--draft-k") { opt.ecfg.dfly2_draft_k = std::stoi(next()); opt.ecfg.dfly2_draft_k_explicit = true; }
         else if (a == "--no-ngram-draft") { opt.ecfg.ngram_draft = false; opt.scfg.ngram_draft = false; }
         else if (a == "--photon") { opt.ecfg.load_photon = true; opt.ecfg.photon_path = next(); }
+        else if (a == "--lora") opt.ecfg.lora_dir = next();
+        else if (a == "--lora-scale") {
+            float sc = std::stof(next());
+            if (!(sc >= 0.0f && sc <= 8.0f)) throw std::invalid_argument("--lora-scale must be in [0.0, 8.0]");
+            opt.ecfg.lora_scale = sc;
+        }
         else if (a == "--photon-threshold") {
             int thr = std::stoi(next());
             if (thr < 1) throw std::invalid_argument("--photon-threshold must be >= 1");
@@ -185,6 +198,13 @@ inline ServeCliOptions parse_serve_cli(int argc, const char* const* argv) {
             opt.ecfg.photon_lazy_tiles = lt;
         }
         else if (a == "--photon-mode-b") opt.ecfg.photon_mode_b = true;
+        else if (a == "--photon-c") {
+            int pc = std::stoi(next());
+            if (pc != 2 && pc != 4 && pc != 8) {
+                throw std::invalid_argument("--photon-c must be 2, 4, or 8");
+            }
+            opt.photon_compress = pc;
+        }
         else if (a == "--prefill-profile") {
             std::string p = next();
             if (p != "default" && p != "lossless" && p != "photon" && p != "photon-dsa" && p != "photon-dsa-fast") {
@@ -248,6 +268,21 @@ inline ServeCliOptions parse_serve_cli(int argc, const char* const* argv) {
             opt.ecfg.vram_arena_explicit = true;
             opt.vram_arena_explicit = true;  // keep ServeCliOptions flag in sync for main_serve.cpp arena sizing
         }
+        else if (a == "--moe-ram-gib") opt.ecfg.moe_ram_gib = static_cast<size_t>(std::stoull(next()));
+        else if (a == "--moe-tail-skip") {
+            float ts = std::stof(next());
+            if (!(ts >= 0.0f) || ts > 0.5f) throw std::invalid_argument("--moe-tail-skip must be in [0.0, 0.5]");
+            opt.moe_tail_skip = ts;
+        }
+        else if (a == "--hc-quant") {
+            std::string q = next();
+            if (q != "q8" && q != "q4" && q != "bf16") {
+                throw std::invalid_argument("--hc-quant must be one of: q8, q4, bf16");
+            }
+            opt.hc_quant = q;
+        }
+        else if (a == "--draft-model") opt.draft_model_path = next();
+        else if (a == "--mmproj") opt.mmproj_path = next();
         else if (a == "--max-context") opt.scfg.max_context_override = std::stoi(next());
         else if (a == "--default-max-tokens") {
             int dmt = std::stoi(next());
@@ -343,7 +378,7 @@ inline void print_serve_usage() {
                 "[--prefix-spill-dir <path>] [--prefix-spill-gib 64] [--mmap-ngram] "
                 "[--tier2-kv] [--tier2-max-tokens <tok>] [--t2-cache-blks <N>] [--t2-idx-int8|--t2-idx-fp16] [--min-vram] "
                 "[--ssd-kv-dir <path> (= --prefix-spill-dir)] [--ssd-kv-gib <N>] [--mtp] [--no-ngram-draft] "
-                "[--dfly2 <path.hfd>] [--dflash2 <dir>] [--draft-k 5] [--photon <path.hfp>] "
+                "[--dfly2 <path.hfd>] [--dflash2 <dir>] [--draft-k 5] [--photon <path.hfp>] [--lora <dir>] [--lora-scale 1.0] "
                 "[--photon-threshold 8192] [--photon-front-exact 512] [--photon-lazy-bursts <N>] [--photon-lazy-tiles <N>] [--photon-mode-b] "
                 "[--prefill-profile <default|lossless|photon|photon-dsa|photon-dsa-fast>] "
                 "[--prefill-chunk <N>] [--exl3-cublas <0..3>] [--moe-fused-gather|--no-moe-fused-gather] [--moe-tile-m <16|32|64>] "
@@ -351,7 +386,8 @@ inline void print_serve_usage() {
                 "[--photon-dsa-turn-budget <tiles>] [--photon-dsa-max-coh <N>] [--photon-comp-bias <float>] "
                 "[--photon-v4-mask|--no-photon-v4-mask] [--photon-dsa-debug] "
                 "[--vram-kv-cap <tok>] [--max-context <tok>] [--default-max-tokens 4096] "
-                "[--kv-cache <int8|kvarn-k4v2|kvarn-k4v4>] [--max-batch <1..8>] "
+                "[--kv-cache <int8|kvarn-k4v2|kvarn-k4v4>] [--max-batch <1..8>] [--moe-ram-gib <GiB>] "
+                "[--hc-quant <q8|q4|bf16>] [--moe-tail-skip <float>] [--draft-model <path.gguf>] "
                 "[--think-budget <tok>] [--think-budget-from-effort] [--session-resume]\n"
                 "       Web UI tools (off by default): [--web-tools | --no-web-tools] [--web-search | --no-web-search]\n"
                 "       Multimodal (image/video requests; inline base64 data URIs only by default):\n"

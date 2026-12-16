@@ -662,6 +662,19 @@ void test_adaptive_spec_controller() {
         check(sc.use_spec && sc.m1_cooldown == 0 && sc.cur_k == 3 && sc.m1_backoff == 10,
               "notify_phase_transition re-enables spec immediately");
     }
+
+    // 4. Context-length bucket boundaries keep short/5K M=1 calibrations isolated from 32K..256K runs
+    {
+        check(AdaptiveSpecController::context_bucket(0) == 0 &&
+              AdaptiveSpecController::context_bucket(2047) == 0 &&
+              AdaptiveSpecController::context_bucket(2048) == 1 &&
+              AdaptiveSpecController::context_bucket(32767) == 1 &&
+              AdaptiveSpecController::context_bucket(32768) == 2 &&
+              AdaptiveSpecController::context_bucket(127999) == 2 &&
+              AdaptiveSpecController::context_bucket(128000) == 3 &&
+              AdaptiveSpecController::context_bucket(262144) == 3,
+              "context_bucket partitions <2K, 2K..32K, 32K..128K, >=128K cleanly");
+    }
 }
 
 void test_photon_dsa_and_prefill_cli() {
@@ -970,6 +983,37 @@ void test_web_ui_telemetry() {
     }
 }
 
+void test_lora_cli() {
+    {
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m"};
+        auto opt = parse_serve_cli(3, argv);
+        check(opt.ecfg.lora_dir.empty() && opt.ecfg.lora_scale == 1.0f && opt.unknown_flags.empty(),
+              "CLI LoRA defaults: empty lora_dir and lora_scale 1.0");
+    }
+    const float valid_scales[] = {0.0f, 1.0f, 2.5f, 8.0f};
+    for (float expected : valid_scales) {
+        const std::string scale_str = std::to_string(expected);
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m", "--lora", "/tmp/adapter",
+                              "--lora-scale", scale_str.c_str()};
+        auto opt = parse_serve_cli(7, argv);
+        check(opt.ecfg.lora_dir == "/tmp/adapter" && opt.ecfg.lora_scale == expected &&
+              opt.unknown_flags.empty(),
+              ("CLI --lora <dir> and --lora-scale " + scale_str + " parsed cleanly").c_str());
+    }
+    const char* invalid_scales[] = {"-0.1", "8.1", "nan", "inf", "abc", ""};
+    for (const char* bad : invalid_scales) {
+        bool threw = false;
+        try {
+            const char* argv[] = {"nefon-serve", "--model", "/tmp/m", "--lora-scale", bad};
+            (void)parse_serve_cli(5, argv);
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        const std::string msg = std::string("CLI --lora-scale rejects invalid value '") + bad + "'";
+        check(threw, msg.c_str());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -991,6 +1035,7 @@ int main() {
     test_multimodal_cli_and_anthropic_blocks();
     test_min_vram_opt_in_cli();
     test_web_ui_telemetry();
+    test_lora_cli();
     std::printf("== server helpers: %s (%d failed) ==\n", g_fail ? "FAILED" : "passed", g_fail);
     return g_fail ? 1 : 0;
 }
