@@ -1519,7 +1519,7 @@ void OpenAiHttpServer::run() {
                 }
                 CancelScope cancel(engine_, [&req] { return req.is_connection_closed(); });
                 GuestScope guest(engine_, prompt_ids.data(), static_cast<int>(prompt_ids.size()),
-                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16);
+                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16, req_tenant_salt);
                 const int restored = engine_.prefill_with_prefix_cache(
                     prompt_ids.data(), static_cast<int>(prompt_ids.size()),
                     /*compute_logits=*/true, /*save_imprints=*/!has_visuals,
@@ -1988,7 +1988,7 @@ void OpenAiHttpServer::run() {
                     }
                     CancelScope cancel(engine_, [&sink] { return !sink.is_writable(); });
                     GuestScope guest(engine_, pids.data(), static_cast<int>(pids.size()),
-                                     static_cast<int>(pids.size()) + max_tokens + 16);
+                                     static_cast<int>(pids.size()) + max_tokens + 16, req_tenant_salt);
                     const int restored = engine_.prefill_with_prefix_cache(
                         pids.data(), static_cast<int>(pids.size()),
                         /*compute_logits=*/true, /*save_imprints=*/!has_visuals_stream,
@@ -2402,7 +2402,7 @@ void OpenAiHttpServer::run() {
                 }
                 CancelScope cancel(engine_, [&req] { return req.is_connection_closed(); });
                 GuestScope guest(engine_, prompt_ids.data(), static_cast<int>(prompt_ids.size()),
-                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16);
+                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16, req_tenant_salt);
                 const int restored = engine_.prefill_with_prefix_cache(
                     prompt_ids.data(), static_cast<int>(prompt_ids.size()),
                     /*compute_logits=*/true, /*save_imprints=*/!has_visuals,
@@ -2651,7 +2651,7 @@ void OpenAiHttpServer::run() {
                     }
                     CancelScope cancel(engine_, [&sink] { return !sink.is_writable(); });
                     GuestScope guest(engine_, pids.data(), static_cast<int>(pids.size()),
-                                     static_cast<int>(pids.size()) + max_tokens + 16);
+                                     static_cast<int>(pids.size()) + max_tokens + 16, req_tenant_salt);
                     const int restored = engine_.prefill_with_prefix_cache(
                         pids.data(), static_cast<int>(pids.size()),
                         /*compute_logits=*/true, /*save_imprints=*/!has_visuals_stream,
@@ -2998,6 +2998,7 @@ void OpenAiHttpServer::run() {
             std::vector<uint16_t> full_k_f16, q_dummy;
             double gpu_ms = 0.0;
             {
+                (void)cudaSetDevice(cfg_.device_id);  // Ensure correct GPU for multi-GPU setups
                 ExclusiveGuard eg(exclusive_waiters_, gen_mtx_, scheduler_.get());
                 BusyGuard bg(busy_);
                 auto tg0 = std::chrono::steady_clock::now();
@@ -3094,6 +3095,7 @@ void OpenAiHttpServer::run() {
                 if (q_ids.size() > 512) q_ids.resize(512);
                 std::vector<uint16_t> k_dummy, q_full_f16;
                 {
+                    (void)cudaSetDevice(cfg_.device_id);  // Ensure correct GPU for multi-GPU setups
                     ExclusiveGuard eg(exclusive_waiters_, gen_mtx_, scheduler_.get());
                     BusyGuard bg(busy_);
                     auto tg0 = std::chrono::steady_clock::now();
@@ -3259,6 +3261,13 @@ void OpenAiHttpServer::run() {
             ++err_count_;
             res.status = 401;
             res.set_content(nlohmann::json{{"error", {{"message", "Unauthorized: valid Bearer token required"}}}}.dump(), "application/json");
+            return;
+        }
+        // Admin-only endpoint: require explicit admin: true flag on principal
+        if (!pol->admin) {
+            ++err_count_;
+            res.status = 403;
+            res.set_content(nlohmann::json{{"error", {{"message", "Forbidden: admin principal required for ACL reload"}}}}.dump(), "application/json");
             return;
         }
         try {

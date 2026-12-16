@@ -283,6 +283,71 @@ void Tier2ColdKvPool::reset_cache(cudaStream_t stream) {
     HF_CUDA_CHECK(cudaMemsetAsync(d_gen_counter, 0,    10ULL * sizeof(uint32_t), stream));
 }
 
+namespace {
+
+__global__ __launch_bounds__(256)
+void tier2_sync_local_ring_kernel(
+    const int8_t* __restrict__ d_k_int8,
+    const int8_t* __restrict__ d_v_int8,
+    const half*   __restrict__ d_k_scale,
+    const half*   __restrict__ d_v_scale,
+    int8_t* __restrict__ d_ring_k,
+    int8_t* __restrict__ d_ring_v,
+    half*   __restrict__ d_ring_ks,
+    half*   __restrict__ d_ring_vs,
+    int cold_max_tokens,
+    int vram_token_cap,
+    int start_tok,
+    int n_tok
+) {
+    const int t = static_cast<int>(blockIdx.x);
+    const int q = static_cast<int>(blockIdx.y);
+    const int d = static_cast<int>(threadIdx.x);
+    if (t >= n_tok) return;
+
+    const int tok  = start_tok + t;
+    const int ctok = tok - vram_token_cap;
+    const int rpos = tok & Tier2ColdKvPool::LOCAL_RING_MASK;
+
+    const size_t src_kv_base = (static_cast<size_t>(q) * cold_max_tokens + ctok) * 2 * 256;
+    const size_t dst_kv_base = (static_cast<size_t>(q) * Tier2ColdKvPool::LOCAL_RING_TOKENS + rpos) * 2 * 256;
+    #pragma unroll
+    for (int h = 0; h < 2; ++h) {
+        const size_t so = src_kv_base + static_cast<size_t>(h) * 256 + d;
+        const size_t doff = dst_kv_base + static_cast<size_t>(h) * 256 + d;
+        d_ring_k[doff] = d_k_int8[so];
+        d_ring_v[doff] = d_v_int8[so];
+    }
+    if (d < 8) {
+        const size_t src_sc_base = (static_cast<size_t>(q) * cold_max_tokens + ctok) * 2 * 8;
+        const size_t dst_sc_base = (static_cast<size_t>(q) * Tier2ColdKvPool::LOCAL_RING_TOKENS + rpos) * 2 * 8;
+        #pragma unroll
+        for (int h = 0; h < 2; ++h) {
+            const size_t so = src_sc_base + static_cast<size_t>(h) * 8 + d;
+            const size_t doff = dst_sc_base + static_cast<size_t>(h) * 8 + d;
+            d_ring_ks[doff] = d_k_scale[so];
+            d_ring_vs[doff] = d_v_scale[so];
+        }
+    }
+}
+
+} // namespace
+
+void Tier2ColdKvPool::sync_local_ring_from_cold(int seq_len, cudaStream_t stream) {
+    if (!enabled || !d_ring_k || !d_ring_v || !d_ring_ks || !d_ring_vs) return;
+    if (!d_k_int8 || !d_v_int8 || !d_k_scale || !d_v_scale) return;
+    const int end_tok = std::min(seq_len, vram_token_cap + cold_max_tokens);
+    const int start_tok = std::max(vram_token_cap, end_tok - LOCAL_RING_TOKENS);
+    const int n_tok = end_tok - start_tok;
+    if (n_tok <= 0) return;
+
+    tier2_sync_local_ring_kernel<<<dim3(static_cast<unsigned>(n_tok), 10), 256, 0, stream>>>(
+        d_k_int8, d_v_int8, d_k_scale, d_v_scale,
+        d_ring_k, d_ring_v, d_ring_ks, d_ring_vs,
+        cold_max_tokens, vram_token_cap, start_tok, n_tok);
+    HF_CUDA_CHECK(cudaPeekAtLastError());
+}
+
 void Tier2ColdKvPool::destroy() {
     if (host_base && owns_mapping) {
         cudaHostUnregister(host_base);

@@ -162,7 +162,7 @@ set(NEFON_TEST_MODEL_DIR "" CACHE PATH
 if(BUILD_TESTING)
     if(NEFON_USE_HIP)
         set_source_files_properties(
-            tests/test_prefix_ring_cache.cu tests/test_photon_prefix_capture.cu
+            tests/test_prefix_ring_cache.cu tests/test_photon_prefix_capture.cu tests/test_tier2_hot_tier.cu
             PROPERTIES LANGUAGE HIP)
     endif()
     # Streaming UTF-8 decoder (CPU).
@@ -217,6 +217,11 @@ if(BUILD_TESTING)
     target_link_libraries(test_prefix_ring_cache PRIVATE nefon_core)
     add_test(NAME prefix_ring_cache COMMAND test_prefix_ring_cache)
     set_tests_properties(prefix_ring_cache PROPERTIES LABELS "gpu")
+
+    add_executable(test_tier2_hot_tier tests/test_tier2_hot_tier.cu)
+    target_link_libraries(test_tier2_hot_tier PRIVATE nefon_core)
+    add_test(NAME tier2_hot_tier COMMAND test_tier2_hot_tier)
+    set_tests_properties(tier2_hot_tier PROPERTIES LABELS "gpu")
 
     # CPU-only sweep over the PHOTON prefix layout guards (front anchor, split, leaf).
     add_executable(test_photon_prefix_layout tests/test_photon_prefix_layout.cpp)

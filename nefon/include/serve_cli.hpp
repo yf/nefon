@@ -241,7 +241,13 @@ inline ServeCliOptions parse_serve_cli(int argc, const char* const* argv) {
         else if (a == "--no-photon-v4-mask") opt.photon_v4_mask = 0;
         else if (a == "--photon-dsa-debug") opt.photon_dsa_debug = 1;
         else if (a == "--vram-kv-cap") opt.ecfg.vram_kv_cap_override = std::stoi(next());
-        else if (a == "--vram-arena-mib") { opt.ecfg.vram_arena_mib = static_cast<size_t>(std::stoull(next())); opt.ecfg.vram_arena_explicit = true; }
+        else if (a == "--vram-arena-mib") {
+            size_t mib = static_cast<size_t>(std::stoull(next()));
+            if (mib == 0) throw std::invalid_argument("--vram-arena-mib must be > 0");
+            opt.ecfg.vram_arena_mib = mib;
+            opt.ecfg.vram_arena_explicit = true;
+            opt.vram_arena_explicit = true;  // keep ServeCliOptions flag in sync for main_serve.cpp arena sizing
+        }
         else if (a == "--max-context") opt.scfg.max_context_override = std::stoi(next());
         else if (a == "--default-max-tokens") {
             int dmt = std::stoi(next());

@@ -194,10 +194,11 @@ private:
         std::vector<int32_t> ep_doc_len;
         int64_t total_doc_len = 0;
         int live_ep_count = 0;
+        bool dropped = false;
     };
 
-    ScopeState* get_or_create_scope_locked(const std::string& scope);
-    ScopeState* find_scope_locked(const std::string& scope) const;
+    std::shared_ptr<ScopeState> get_or_create_scope_locked(const std::string& scope);
+    std::shared_ptr<ScopeState> find_scope_locked(const std::string& scope) const;
     void load_existing_scopes();
     void load_scope_from_disk(ScopeState& st);
     static void index_episode_bm25(ScopeState& st, int32_t ep_idx);
@@ -211,7 +212,7 @@ private:
 
     std::filesystem::path root_dir_;
     mutable std::shared_mutex bank_mtx_;
-    std::unordered_map<std::string, std::unique_ptr<ScopeState>> scopes_;
+    std::unordered_map<std::string, std::shared_ptr<ScopeState>> scopes_;
 };
 
 } // namespace hf

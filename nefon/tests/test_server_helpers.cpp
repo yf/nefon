@@ -825,6 +825,24 @@ void test_min_vram_opt_in_cli() {
         check(opt.ecfg.prefix_spill_dir == "/tmp/ssd" && opt.ecfg.prefix_spill_gib == 32 && opt.unknown_flags.empty(),
               "CLI --ssd-kv-dir/--ssd-kv-gib alias --prefix-spill-dir/--prefix-spill-gib");
     }
+
+    // 5. --vram-arena-mib keeps BOTH opt.vram_arena_explicit and opt.ecfg.vram_arena_explicit in sync
+    {
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m", "--vram-arena-mib", "20480"};
+        auto opt = parse_serve_cli(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv);
+        check(opt.ecfg.vram_arena_mib == 20480 && opt.ecfg.vram_arena_explicit && opt.vram_arena_explicit,
+              "--vram-arena-mib sets both opt.vram_arena_explicit and opt.ecfg.vram_arena_explicit");
+    }
+    {
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m", "--vram-arena-mib", "0"};
+        bool threw = false;
+        try {
+            (void)parse_serve_cli(static_cast<int>(sizeof(argv) / sizeof(argv[0])), argv);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "--vram-arena-mib rejects 0");
+    }
 }
 
 void test_web_ui_telemetry() {

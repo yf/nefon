@@ -3395,6 +3395,23 @@ void qsa_f32_to_i8_perhead_kernel(
         static_cast<int8_t>(__float2int_rn(fminf(fmaxf(v / s_red[0], -127.0f), 127.0f)));
 }
 
+#if defined(__HIP_PLATFORM_AMD__)
+__global__ __launch_bounds__(256)
+void qsa_t2_i8_dequant_f16_kernel(
+    const int8_t* __restrict__ src_i8,  // [n_blks, 128]
+    const half*   __restrict__ src_sc,  // [n_blks]
+    half*         __restrict__ dst_f16, // [n_blks, 128]
+    int n_blks
+) {
+    const size_t total = static_cast<size_t>(n_blks) * 128;
+    const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < total) {
+        const float sc = __half2float(__ldg(src_sc + (i >> 7)));
+        dst_f16[i] = __float2half(static_cast<float>(src_i8[i]) * sc);
+    }
+}
+#endif
+
 template <typename DotT = float>
 __global__ __launch_bounds__(256)
 void qsa_indexer_relu_sum_mask_kernel(
@@ -3805,7 +3822,7 @@ void qsa_tier2_clock_resolve_kernel(
     }
     __syncthreads();
 
-    if (max_commit_cb <= 0) return;
+    if (max_commit_cb <= 0 || cache_slots <= 0) return;
     const uint32_t cur_gen = s_cur_gen;
     const int limit_cb = (max_commit_cb < cold_max_blocks) ? max_commit_cb : cold_max_blocks;
     int cap_miss = (cache_slots < Tier2ColdKvPool::MAX_MISS_PER_CALL)
@@ -3851,36 +3868,39 @@ void qsa_tier2_clock_resolve_kernel(
     //    survive up to 3 sweeps (7->3->1->0) protecting them from prefill scan pollution with <=4 passes!
     const int hand0 = s_hand;
     const int max_off = cache_slots * 4;
+    const int step_w = (cache_slots < 256) ? cache_slots : 256;
     int final_off = 0;
-    for (int off = 0; off < max_off; off += 256) {
-        const int step_idx = off + tid;
-        if (step_idx < max_off) {
-            int s = hand0 + step_idx;
-            while (s >= cache_slots) s -= cache_slots;
-            if (d_slot_gen[s] != cur_gen) {
-                const uint8_t r = d_slot_ref[s];
-                if (r == 0u) {
-                    const int k = atomicAdd(&s_alloc_cnt, 1);
-                    if (k < raw_n) {
-                        const int cb = s_raw_miss[k];
-                        const int old_cb = d_slot_to_blk[s];
-                        if (old_cb >= 0 && old_cb < cold_max_blocks) {
-                            d_blk_to_slot[old_cb] = -1;
+    for (int off = 0; off < max_off; off += step_w) {
+        if (tid < step_w) {
+            const int step_idx = off + tid;
+            if (step_idx < max_off) {
+                int s = hand0 + step_idx;
+                while (s >= cache_slots) s -= cache_slots;
+                if (d_slot_gen[s] != cur_gen) {
+                    const uint8_t r = d_slot_ref[s];
+                    if (r == 0u) {
+                        const int k = atomicAdd(&s_alloc_cnt, 1);
+                        if (k < raw_n) {
+                            const int cb = s_raw_miss[k];
+                            const int old_cb = d_slot_to_blk[s];
+                            if (old_cb >= 0 && old_cb < cold_max_blocks) {
+                                d_blk_to_slot[old_cb] = -1;
+                            }
+                            d_slot_to_blk[s]  = cb;
+                            d_blk_to_slot[cb] = s;
+                            d_slot_ref[s]     = 0u; // scan-resistant: must be hit again to earn ref>0!
+                            d_slot_gen[s]     = cur_gen;
+                            d_miss_cb[k]      = cb;
+                            d_miss_slot[k]    = s;
                         }
-                        d_slot_to_blk[s]  = cb;
-                        d_blk_to_slot[cb] = s;
-                        d_slot_ref[s]     = 0u; // scan-resistant: must be hit again to earn ref>0!
-                        d_slot_gen[s]     = cur_gen;
-                        d_miss_cb[k]      = cb;
-                        d_miss_slot[k]    = s;
+                    } else {
+                        d_slot_ref[s] = r >> 1;
                     }
-                } else {
-                    d_slot_ref[s] = r >> 1;
                 }
             }
         }
         __syncthreads();
-        final_off = off + 256;
+        final_off = off + step_w;
         if (s_alloc_cnt >= raw_n) break;
     }
 
@@ -5330,6 +5350,7 @@ void launch_qsa_forward(
 
             auto* idx_q_f16 = sb.alloc_typed<half>(total_q);
             qsa_f32_to_f16_kernel<<<(total_q + 255) / 256, 256, 0, stream>>>(idx_q_f32, idx_q_f16, total_q);
+#if !defined(__HIP_PLATFORM_AMD__)
             int8_t* idx_q_i8 = nullptr;
             float*  idx_q_sc = nullptr;
             if (use_t2_i8) {
@@ -5337,6 +5358,7 @@ void launch_qsa_forward(
                 idx_q_sc = sb.alloc_typed<float>(static_cast<size_t>(M) * 4);
                 qsa_f32_to_i8_perhead_kernel<<<M * 4, 128, 0, stream>>>(idx_q_f32, idx_q_i8, idx_q_sc, M * 4);
             }
+#endif
 
             // Budget: raw_dots + scores <= 64 MiB!
 #if defined(__HIP_PLATFORM_AMD__)
@@ -5346,6 +5368,10 @@ void launch_qsa_forward(
                                        + static_cast<size_t>(score_stride) * sizeof(float);
             const int max_m_tile = std::max(1, std::min(M, static_cast<int>((64ULL << 20) / std::max<size_t>(1, bytes_per_row))));
             auto* raw_dots = sb.alloc_typed<half>(static_cast<size_t>(max_m_tile) * 4 * score_stride);
+            constexpr int HIP_T2_DEQ_CHUNK = 16384; // 4 MiB bounded dequant tile for INT8 Tier-2 keys on HIP
+            half* hip_t2_deq = use_t2_i8
+                ? sb.alloc_typed<half>(static_cast<size_t>(std::min(n_t2_b, HIP_T2_DEQ_CHUNK)) * 128)
+                : nullptr;
 #else
             // Budget: raw_dots (4*m_tile*rd_stride) + scores (1*m_tile*score_stride) <= 64 MiB!
             const size_t bytes_per_row = (static_cast<size_t>(4) * rd_stride + score_stride) * sizeof(float);
@@ -5371,7 +5397,28 @@ void launch_qsa_forward(
                         raw_dots, CUDA_R_16F, score_stride,
                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
                 }
-                if (n_t2_b > 0 && t2_idx_l != nullptr) {
+                if (use_t2_i8) {
+                    // Dequantize INT8 Tier-2 indexer keys (with per-block scale) in bounded 4 MiB FP16 tiles
+                    // so rocBLAS FP16 GEMM scores accurately without reading unpopulated t2_idx_l.
+                    for (int b_off = 0; b_off < n_t2_b; b_off += HIP_T2_DEQ_CHUNK) {
+                        const int b_cnt = std::min(HIP_T2_DEQ_CHUNK, n_t2_b - b_off);
+                        const size_t n_elems = static_cast<size_t>(b_cnt) * 128;
+                        qsa_t2_i8_dequant_f16_kernel<<<static_cast<unsigned>((n_elems + 255) / 256), 256, 0, stream>>>(
+                            t2_idx_i8_l + static_cast<size_t>(b_off) * 128,
+                            t2_idx_sc_l + b_off,
+                            hip_t2_deq,
+                            b_cnt);
+                        cublasGemmEx(
+                            cublas, CUBLAS_OP_T, CUBLAS_OP_N,
+                            b_cnt, m_cnt * 4, 128,
+                            &one,
+                            hip_t2_deq, CUDA_R_16F, 128,
+                            idx_q_f16 + static_cast<size_t>(m_off) * 4 * 128, CUDA_R_16F, 128,
+                            &zero,
+                            raw_dots + n_vram_b + b_off, CUDA_R_16F, score_stride,
+                            CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+                    }
+                } else if (n_t2_b > 0 && t2_idx_l != nullptr) {
                     cublasGemmEx(
                         cublas, CUBLAS_OP_T, CUBLAS_OP_N,
                         n_t2_b, m_cnt * 4, 128,
@@ -5576,28 +5623,6 @@ void launch_qsa_forward(
                 }
                 std::fprintf(stderr, "[TOPK pos=%d qsa=%d] cnt=%d front=%d comp=%d tail_old=%d tail_cur=%d | min_sel=%.3f max_comp=%.3f max_cur=%.3f\n",
                              past_len, qsa_ord, h_cnt, n_front, n_comp, n_tail_old, n_tail_cur, min_sel, max_comp, max_cur);
-            }
-        }
-
-        // Optional research instrumentation: dump exact Top-512 block selections when NEFON_TRACE_TOPK_FILE is set
-        static const char* trace_topk_path = std::getenv("NEFON_TRACE_TOPK_FILE");
-        if (trace_topk_path && trace_topk_path[0] && d_past_len == nullptr && !coarse_8x && d_span_starts == nullptr) {
-            static FILE* trace_fp = std::fopen(trace_topk_path, "wb");
-            if (trace_fp && (M <= 8 || (past_len + M >= 40000))) {
-                // For prefill chunks, only log tail tokens (up to last 64 per chunk) to keep trace compact
-                const int m_take = (M <= 8) ? M : std::min(M, 64);
-                const int m_start = M - m_take;
-                std::vector<int32_t> h_cnts(m_take);
-                std::vector<int32_t> h_blks(static_cast<size_t>(m_take) * 512);
-                HF_CUDA_CHECK(cudaMemcpyAsync(h_cnts.data(), sel_cnts + m_start, m_take * sizeof(int32_t), cudaMemcpyDeviceToHost, stream));
-                HF_CUDA_CHECK(cudaMemcpyAsync(h_blks.data(), sel_blks + static_cast<size_t>(m_start) * 512,
-                                              static_cast<size_t>(m_take) * 512 * sizeof(int32_t), cudaMemcpyDeviceToHost, stream));
-                HF_CUDA_CHECK(cudaStreamSynchronize(stream));
-                int32_t hdr[4] = {qsa_ord, m_take, past_len + m_start, (M > 8) ? 1 : 0};
-                std::fwrite(hdr, sizeof(int32_t), 4, trace_fp);
-                std::fwrite(h_cnts.data(), sizeof(int32_t), m_take, trace_fp);
-                std::fwrite(h_blks.data(), sizeof(int32_t), static_cast<size_t>(m_take) * 512, trace_fp);
-                std::fflush(trace_fp);
             }
         }
     }
@@ -5909,6 +5934,51 @@ void launch_qsa_write_kv_from_x(
             idx_qk_f32, qsa.idx_k_norm_p1, idx_raw_l, idx_pool_l,
             base_pos, first_blk, vram_blocks, t2_idx_l);
     }
+    HF_CUDA_CHECK(cudaPeekAtLastError());
+}
+
+void launch_tier2_clock_resolve(
+    const Tier2ColdKvPool& tier2,
+    int qsa_ord,
+    const int32_t* sel_blks,
+    const int32_t* sel_cnts,
+    int M,
+    int past_len,
+    bool has_local_ring,
+    cudaStream_t stream
+) {
+    if (!tier2.enabled || tier2.cache_blocks_per_layer <= 0 || !tier2.d_blk_to_slot) return;
+    const int t2_cold_blks = tier2.cold_max_tokens >> 2;
+    const int t2_cache_blks = tier2.cache_blocks_per_layer;
+    qsa_tier2_clock_resolve_kernel<<<1, 256, 0, stream>>>(
+        sel_blks, sel_cnts, M, past_len, nullptr,
+        tier2.vram_token_cap, t2_cold_blks, t2_cache_blks,
+        tier2.d_blk_to_slot + static_cast<size_t>(qsa_ord) * t2_cold_blks,
+        tier2.d_slot_to_blk + static_cast<size_t>(qsa_ord) * t2_cache_blks,
+        tier2.d_slot_ref    + static_cast<size_t>(qsa_ord) * t2_cache_blks,
+        tier2.d_slot_gen    + static_cast<size_t>(qsa_ord) * t2_cache_blks,
+        tier2.d_clock_hand  + qsa_ord,
+        tier2.d_gen_counter + qsa_ord,
+        tier2.d_miss_cb, tier2.d_miss_slot, tier2.d_miss_cnt,
+        has_local_ring);
+    HF_CUDA_CHECK(cudaPeekAtLastError());
+}
+
+void launch_qsa_indexer_score_m1(
+    const float* idx_q_f32,
+    const half* idx_pool_l,
+    float* scores_out,
+    int past_len,
+    int score_stride,
+    int vram_blocks,
+    const half* t2_idx_l,
+    const int8_t* t2_idx_i8_l,
+    const half* t2_idx_sc_l,
+    cudaStream_t stream
+) {
+    qsa_indexer_score_blocks_warp_kernel<1><<<82, 256, 0, stream>>>(
+        idx_q_f32, idx_pool_l, scores_out, past_len, nullptr,
+        score_stride, vram_blocks, t2_idx_l, t2_idx_i8_l, t2_idx_sc_l);
     HF_CUDA_CHECK(cudaPeekAtLastError());
 }
 
