@@ -130,8 +130,12 @@ def run_benchmark(
         first_qid = data[0]["question_id"]
         first_scope, first_tok = bench_tokens[first_qid]
 
-        # Test auto stat-based hot-reload directly with the brand-new ephemeral token + explicit reload_acl endpoint
-        st_rel, rel = http_req(f"{base_url}/v1/memory/reload_acl", "POST", {}, token=first_tok)
+        # reload_acl requires an admin principal; pick one from the ACL itself (no hardcoded names)
+        admin_tok = next(
+            (p["token"] for p in principals.values() if p.get("admin") is True and p.get("token")),
+            first_tok,
+        )
+        st_rel, rel = http_req(f"{base_url}/v1/memory/reload_acl", "POST", {}, token=admin_tok)
         assert st_rel == 200 and rel.get("reloaded") is True, f"reload_acl failed: {st_rel} {rel}"
         expected_total = orig_principal_count + len(bench_tokens)
         assert rel.get("principals") == expected_total, f"Expected {expected_total} principals, got {rel}"

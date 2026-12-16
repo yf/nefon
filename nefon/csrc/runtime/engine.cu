@@ -4757,7 +4757,7 @@ const float* HyperFoldEngine::prefill_photon_post_l2_range(
         const int tail_end   = total_M;
         const int last_b     = photon_tail_leaf_boundary(tail_start, tail_end, total_M, PrefixRingCache::BLOCK_TOKENS);
         const float* out_logits = nullptr;
-        if (prefix_ring_.enabled() && last_b > 0 && last_b <= kv_.max_tokens) {
+        if (prefix_ring_.enabled() && last_b > 0 && last_b <= total_context_capacity()) {
             if (last_b > tail_start) {
                 const bool need_l = compute_logits && (last_b == tail_end);
                 out_logits = forward_tokens(full_tokens + tail_start, last_b - tail_start, need_l, nullptr);

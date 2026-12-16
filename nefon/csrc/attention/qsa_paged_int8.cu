@@ -6212,7 +6212,9 @@ void launch_qsa_forward(
 
             cublasSetStream(cublas, stream);
             const float one = 1.0f, zero = 0.0f;
+#if !defined(__HIP_PLATFORM_AMD__)
             const int32_t one_i = 1, zero_i = 0;
+#endif
             for (int m_off = 0; m_off < M; m_off += max_m_tile) {
                 const int m_cnt = std::min(max_m_tile, M - m_off);
 #if defined(__HIP_PLATFORM_AMD__)
