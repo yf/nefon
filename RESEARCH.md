@@ -127,3 +127,34 @@ Ranked: (1) port/copy official tail (once-built tables, FP8/4bpw coarse head, gr
    code ~150-170 at current acceptance.
 5. Trees (DDTree selection from existing marginals + FlashInfer-style fused verify)
    are the only published route past tau≈3 on creative text → the real 120-prose play.
+
+---
+
+## Tri-Tier LSA Paper Artifact Traceability
+
+**Paper:** *Tri-Tier LSA: A Software Architecture Unifying Three-Tier KV Caching and Inherent Latent Episodic Memory for Multi-Tenant Coding and DevOps Agents* — Yuriy Filatov (`yuriy.filatov@gmail.com`).
+
+**Tag:** `v1.0-paper` (contains PDF, figures, raw benchmark data)
+
+### Paper ↔ Artifact Traceability Map
+
+| Paper Element | Reproduction / Extraction Command | Committed Data / Script File |
+| :--- | :--- | :--- |
+| **Core C++20/CUDA Engine** (Sec. 2–3) | `cmake --build nefon/build-dev && ctest` | `nefon/csrc/attention/qsa_paged_int8.cu`, `nefon/csrc/memory/lsa_memory_bank.cpp`, `nefon/include/lsa_memory_bank.hpp`, `nefon/csrc/server/http_server.cpp` |
+| **Agent Context Plugin** (Sec. 3.3) | `python3 research/test_nefon_context_e2e.py` | `plugins/nefon_context/__init__.py` |
+| **Table 2 & Fig. 2** (3-Tier KV Scaling, 1.23M tok) | `python3 scripts/export_tables_csv.py` | `results/table2_kv_scaling.csv`, `research/THREE_TIER_KV_REPORT.md` |
+| **Table 3 & Fig. 3** (LongMemEval, 10 tenants, 1.095M tok) | `python3 research/run_lme_isolated.py --limit 10` | `results/table3_longmemeval.csv`, `data/raw/longmemeval/*.log` |
+| **Table 4 & Fig. 4** (TB2.1, τ²-bench, BFCL v4, AgentDojo) | `python3 scripts/extract_evidence.py` | `results/table4_agentic_benchmarks.csv`, `data/raw/{tb21,tau2,bfcl,agentdojo}/*` |
+| **Table 5** (Verification & Security Isolation Matrix) | `python3 scripts/export_tables_csv.py` | `results/table5_verification.csv`, `data/raw/reports/baseline_v045_lsa_20261215.md` |
+| **All Figures (Figs. 1–4)** | `python3 paper/scripts/generate_figures.py` | `paper/figures/fig1..fig4.pdf` |
+| **Mechanical Audit (Gate 5)** | `osaudit --root .` / `osaudit results --inputs --rerun` | `osaudit.toml`, `results/evidence.json`, `scripts/extract_evidence.py` |
+
+### Paper Binaries & Raw Data
+
+Large binaries and raw benchmark traces are kept in the `v1.0-paper` tag:
+- `paper/Tri-Tier-LSA-2026.pdf` — compiled paper
+- `paper/tri-tier-lsa-arxiv.tar.gz` — arXiv submission bundle
+- `paper/figures/*.pdf` — Fig. 1–4
+- `data/raw/` — 55K+ lines of raw benchmark JSON logs (TB2.1, τ²-bench, BFCL, AgentDojo, LongMemEval)
+
+To access: `git checkout v1.0-paper -- paper/ data/raw/`
