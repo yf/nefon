@@ -6,6 +6,9 @@
 #if defined(NEFON_USE_HIP)
 #include "hip_uma_guard.hpp"
 #endif
+#if defined(_WIN32)
+#include "win_compat.hpp"
+#endif
 
 #include <algorithm>
 #include <cstdio>

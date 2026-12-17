@@ -19,6 +19,10 @@ struct HugePageRegion {
     bool is_mmap_file = false;
     bool cuda_registered = false;
     int fd = -1;
+#if defined(_WIN32)
+    void* win_file = nullptr;    // HANDLE of the backing file (mmap-file regions)
+    void* win_mapping = nullptr; // HANDLE of the file mapping
+#endif
 };
 
 // Manages 2 MB HugePage pinned host DRAM for:
@@ -160,6 +164,10 @@ private:
         int fd = -1;
         void* addr = nullptr;
         size_t size = 0;
+#if defined(_WIN32)
+        void* win_file = nullptr;
+        void* win_mapping = nullptr;
+#endif
     };
     struct NgramShardView {
         const uint8_t* ptr = nullptr;
