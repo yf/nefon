@@ -3185,9 +3185,11 @@ void OpenAiHttpServer::run() {
             return;
         }
         const int top_k = std::clamp(body.value("top_k", 5), 1, 50);
-        const int top_buckets = std::clamp(body.value("top_buckets", 96), 8, 512);
+        const int top_buckets = std::clamp(body.value("top_buckets", 256), 8, 1024);
         const bool include_text = body.value("include_text", false);
         const std::string mode = body.value("mode", std::string("hybrid"));
+        const float rrf_bm25_w = std::clamp(body.value("rrf_bm25_weight", 1.5f), 0.0f, 10.0f);
+        const float rrf_lsa_w  = std::clamp(body.value("rrf_lsa_weight",  1.0f), 0.0f, 10.0f);
 
         std::vector<std::string> req_scopes;
         if (body.contains("scopes") && body["scopes"].is_array()) {
@@ -3237,7 +3239,7 @@ void OpenAiHttpServer::run() {
             auto hits = lsa_memory_->recall(
                 allowed_scopes, query,
                 q_nope64.empty() ? nullptr : q_nope64.data(), n_q_vecs,
-                top_k, top_buckets, include_text, mode);
+                top_k, top_buckets, include_text, mode, rrf_bm25_w, rrf_lsa_w);
 
             nlohmann::json arr = nlohmann::json::array();
             for (const auto& h : hits) {

@@ -365,7 +365,32 @@ int main() {
         std::printf("  [ok] Concurrent drop_scope() vs ingest/recall/get/forget/compact/stats (0 UAF)\n");
     }
 
+    // ---- 9. Asymmetric RRF weights & cross-lingual zero-BM25 fallback ----
+    {
+        const fs::path rrf_dir = tmp_dir / "rrf_bank";
+        LsaMemoryBank rrf_bank(rrf_dir);
+        const auto k_lex = make_directional_keys(4, 1, 2.5f);
+        const auto k_sem = make_directional_keys(4, 2, 2.5f);
+        rrf_bank.ingest("private:rrf", "ep_lex", "2026-12-17", "quantum widget benchmark alpha", 16, 4,
+                        k_lex.data(), {"a", "b", "c", "d"}, nlohmann::json::object());
+        rrf_bank.ingest("private:rrf", "ep_sem", "2026-12-17", "unrelated lexical tokens only", 16, 4,
+                        k_sem.data(), {"a", "b", "c", "d"}, nlohmann::json::object());
+
+        // Query aligned lexically with ep_lex, neurally with ep_sem:
+        // Under 1.5:1 BM25:LSA default, ep_lex (BM25 #1) outranks ep_sem (LSA #1).
+        const auto q_sem = make_directional_query(2, 4);
+        auto h_asym = rrf_bank.recall({"private:rrf"}, "quantum widget", q_sem.data(), 4, 2, 256, false, "hybrid", 1.5f, 1.0f);
+        check(h_asym.size() == 2 && h_asym[0].episode_id == "ep_lex",
+              "asymmetric RRF (1.5:1) should rank lexical exact hit first");
+
+        // Cross-lingual / zero-overlap query (0 BM25 hits): asymmetric RRF falls back purely to LSA with zero loss.
+        auto h_xling = rrf_bank.recall({"private:rrf"}, "квантовый виджет без совпадений", q_sem.data(), 4, 2, 256, false, "hybrid", 1.5f, 1.0f);
+        check(!h_xling.empty() && h_xling[0].episode_id == "ep_sem" && h_xling[0].bm25_score == 0.0f && h_xling[0].lsa_score > 0.0f,
+              "zero-BM25 cross-lingual query must fall back to neural LSA rank-1");
+        std::printf("  [ok] Asymmetric RRF (1.5:1) & zero-BM25 cross-lingual fallback\n");
+    }
+
     fs::remove_all(tmp_dir);
-    std::printf("PASS test_lsa_memory_bank (all 10 suites passed!)\n");
+    std::printf("PASS test_lsa_memory_bank (all 11 suites passed!)\n");
     return 0;
 }

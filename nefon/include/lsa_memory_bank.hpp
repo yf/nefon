@@ -130,9 +130,11 @@ public:
         const float* query_nope64_f32,
         int n_q_vecs,
         int top_k = 5,
-        int lsa_top_buckets = 96,
+        int lsa_top_buckets = 256,
         bool include_full_text = false,
-        const std::string& mode = "hybrid" // "hybrid" | "lsa" | "bm25"
+        const std::string& mode = "hybrid", // "hybrid" | "lsa" | "bm25"
+        float rrf_bm25_weight = 1.5f,
+        float rrf_lsa_weight = 1.0f
     ) const;
 
     // Direct GET-by-ID strictly filtered by allowed `scopes` (closes MemClaw GET-by-id bypass!).

@@ -708,7 +708,9 @@ std::vector<LsaRecallHit> LsaMemoryBank::recall(
     int top_k,
     int lsa_top_buckets,
     bool include_full_text,
-    const std::string& mode
+    const std::string& mode,
+    float rrf_bm25_weight,
+    float rrf_lsa_weight
 ) const {
     const bool use_lsa  = (mode != "bm25") && (query_nope64_f32 != nullptr) && (n_q_vecs > 0);
     const bool use_bm25 = (mode != "lsa") && !query_text.empty();
@@ -902,11 +904,13 @@ std::vector<LsaRecallHit> LsaMemoryBank::recall(
             std::sort(lsa_ord.begin(), lsa_ord.end(), [&](int32_t a, int32_t b) { return ep_lsa[a] > ep_lsa[b]; });
             auto bm_ord = live_ids;
             std::sort(bm_ord.begin(), bm_ord.end(), [&](int32_t a, int32_t b) { return ep_bm25[a] > ep_bm25[b]; });
+            const float w_lsa  = std::max(0.0f, rrf_lsa_weight);
+            const float w_bm25 = std::max(0.0f, rrf_bm25_weight);
             for (size_t r = 0; r < lsa_ord.size(); ++r) {
-                if (ep_lsa[lsa_ord[r]] > 0.0f) final_sc[lsa_ord[r]] += 1.0f / (10.0f + static_cast<float>(r + 1));
+                if (ep_lsa[lsa_ord[r]] > 0.0f) final_sc[lsa_ord[r]] += w_lsa / (10.0f + static_cast<float>(r + 1));
             }
             for (size_t r = 0; r < bm_ord.size(); ++r) {
-                if (ep_bm25[bm_ord[r]] > 0.0f) final_sc[bm_ord[r]] += 1.0f / (10.0f + static_cast<float>(r + 1));
+                if (ep_bm25[bm_ord[r]] > 0.0f) final_sc[bm_ord[r]] += w_bm25 / (10.0f + static_cast<float>(r + 1));
             }
         } else if (use_lsa) {
             final_sc = ep_lsa;
