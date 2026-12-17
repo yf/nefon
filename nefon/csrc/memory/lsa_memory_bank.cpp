@@ -251,7 +251,7 @@ void LsaMemoryBank::load_existing_scopes() {
         if (!fm) continue;
         nlohmann::json mj = nlohmann::json::parse(fm);
         const std::string scope = mj.at("scope").get<std::string>();
-        auto st = std::make_unique<ScopeState>();
+        auto st = std::make_shared<ScopeState>();
         st->scope = scope;
         st->dir   = entry.path();
         load_scope_from_disk(*st);
@@ -332,11 +332,11 @@ void LsaMemoryBank::load_scope_from_disk(ScopeState& st) {
     update_ward_trees(st);
 }
 
-LsaMemoryBank::ScopeState* LsaMemoryBank::get_or_create_scope_locked(const std::string& scope) {
+std::shared_ptr<LsaMemoryBank::ScopeState> LsaMemoryBank::get_or_create_scope_locked(const std::string& scope) {
     auto it = scopes_.find(scope);
-    if (it != scopes_.end()) return it->second.get();
+    if (it != scopes_.end()) return it->second;
 
-    auto st = std::make_unique<ScopeState>();
+    auto st = std::make_shared<ScopeState>();
     st->scope = scope;
     st->dir   = root_dir_ / sanitize_scope_dir(scope);
     fs::create_directories(st->dir);
@@ -346,14 +346,13 @@ LsaMemoryBank::ScopeState* LsaMemoryBank::get_or_create_scope_locked(const std::
         std::ofstream fm(meta_path);
         fm << nlohmann::json({{"scope", scope}}).dump() << "\n";
     }
-    ScopeState* ptr = st.get();
     scopes_[scope] = std::move(st);
-    return ptr;
+    return scopes_[scope];
 }
 
-LsaMemoryBank::ScopeState* LsaMemoryBank::find_scope_locked(const std::string& scope) const {
+std::shared_ptr<LsaMemoryBank::ScopeState> LsaMemoryBank::find_scope_locked(const std::string& scope) const {
     auto it = scopes_.find(scope);
-    return (it == scopes_.end()) ? nullptr : it->second.get();
+    return (it == scopes_.end()) ? nullptr : it->second;
 }
 
 void LsaMemoryBank::index_episode_bm25(ScopeState& st, int32_t ep_idx) {
@@ -614,13 +613,17 @@ LsaIngestResult LsaMemoryBank::ingest(
 ) {
     auto t0 = std::chrono::steady_clock::now();
 
-    ScopeState* st = nullptr;
-    {
-        std::unique_lock blk(bank_mtx_);
-        st = get_or_create_scope_locked(scope);
+    std::shared_ptr<ScopeState> st;
+    std::unique_lock<std::shared_mutex> slk;
+    while (true) {
+        {
+            std::unique_lock blk(bank_mtx_);
+            st = get_or_create_scope_locked(scope);
+        }
+        slk = std::unique_lock<std::shared_mutex>(st->mtx);
+        if (!st->dropped) break;
+        slk.unlock();
     }
-
-    std::unique_lock slk(st->mtx);
 
     const int64_t key_off = st->total_blks;
     const size_t key_elems = static_cast<size_t>(n_blks) * NUM_RET_LAYERS * NOPE_DIM;
@@ -705,24 +708,27 @@ std::vector<LsaRecallHit> LsaMemoryBank::recall(
     int top_k,
     int lsa_top_buckets,
     bool include_full_text,
-    const std::string& mode
+    const std::string& mode,
+    float rrf_bm25_weight,
+    float rrf_lsa_weight
 ) const {
     const bool use_lsa  = (mode != "bm25") && (query_nope64_f32 != nullptr) && (n_q_vecs > 0);
     const bool use_bm25 = (mode != "lsa") && !query_text.empty();
     const auto q_terms  = use_bm25 ? tokenize_utf8_bm25(query_text) : std::vector<std::string>{};
     const float inv_sqrt_d = 1.0f / std::sqrt(static_cast<float>(NOPE_DIM));
 
-    std::vector<ScopeState*> targets;
+    std::vector<std::shared_ptr<ScopeState>> targets;
     {
         std::shared_lock blk(bank_mtx_);
         for (const auto& sc : scopes) {
-            if (auto* p = find_scope_locked(sc)) targets.push_back(p);
+            if (auto p = find_scope_locked(sc)) targets.push_back(p);
         }
     }
 
     std::vector<LsaRecallHit> all_hits;
-    for (ScopeState* st : targets) {
+    for (const auto& st : targets) {
         std::shared_lock slk(st->mtx);
+        if (st->dropped) continue;
         const int n_ep = static_cast<int>(st->episodes.size());
         if (n_ep == 0 || st->live_ep_count == 0) continue;
 
@@ -898,11 +904,13 @@ std::vector<LsaRecallHit> LsaMemoryBank::recall(
             std::sort(lsa_ord.begin(), lsa_ord.end(), [&](int32_t a, int32_t b) { return ep_lsa[a] > ep_lsa[b]; });
             auto bm_ord = live_ids;
             std::sort(bm_ord.begin(), bm_ord.end(), [&](int32_t a, int32_t b) { return ep_bm25[a] > ep_bm25[b]; });
+            const float w_lsa  = std::max(0.0f, rrf_lsa_weight);
+            const float w_bm25 = std::max(0.0f, rrf_bm25_weight);
             for (size_t r = 0; r < lsa_ord.size(); ++r) {
-                if (ep_lsa[lsa_ord[r]] > 0.0f) final_sc[lsa_ord[r]] += 1.0f / (10.0f + static_cast<float>(r + 1));
+                if (ep_lsa[lsa_ord[r]] > 0.0f) final_sc[lsa_ord[r]] += w_lsa / (10.0f + static_cast<float>(r + 1));
             }
             for (size_t r = 0; r < bm_ord.size(); ++r) {
-                if (ep_bm25[bm_ord[r]] > 0.0f) final_sc[bm_ord[r]] += 1.0f / (10.0f + static_cast<float>(r + 1));
+                if (ep_bm25[bm_ord[r]] > 0.0f) final_sc[bm_ord[r]] += w_bm25 / (10.0f + static_cast<float>(r + 1));
             }
         } else if (use_lsa) {
             final_sc = ep_lsa;
@@ -954,15 +962,16 @@ bool LsaMemoryBank::get_episode(
     const std::string& episode_id,
     LsaEpisodeRecord& out_rec
 ) const {
-    std::vector<ScopeState*> targets;
+    std::vector<std::shared_ptr<ScopeState>> targets;
     {
         std::shared_lock blk(bank_mtx_);
         for (const auto& sc : allowed_scopes) {
-            if (auto* p = find_scope_locked(sc)) targets.push_back(p);
+            if (auto p = find_scope_locked(sc)) targets.push_back(p);
         }
     }
-    for (ScopeState* st : targets) {
+    for (const auto& st : targets) {
         std::shared_lock slk(st->mtx);
+        if (st->dropped) continue;
         auto it = st->ep_index.find(episode_id);
         if (it != st->ep_index.end()) {
             const auto& rec = st->episodes[it->second];
@@ -976,7 +985,7 @@ bool LsaMemoryBank::get_episode(
 }
 
 bool LsaMemoryBank::forget_episode(const std::string& write_scope, const std::string& episode_id) {
-    ScopeState* st = nullptr;
+    std::shared_ptr<ScopeState> st;
     {
         std::shared_lock blk(bank_mtx_);
         st = find_scope_locked(write_scope);
@@ -984,6 +993,7 @@ bool LsaMemoryBank::forget_episode(const std::string& write_scope, const std::st
     if (!st) return false;
 
     std::unique_lock slk(st->mtx);
+    if (st->dropped) return false;
     auto it = st->ep_index.find(episode_id);
     if (it == st->ep_index.end()) return false;
     auto& rec = st->episodes[it->second];
@@ -997,19 +1007,20 @@ bool LsaMemoryBank::forget_episode(const std::string& write_scope, const std::st
 }
 
 bool LsaMemoryBank::compact_scope(const std::string& write_scope) {
-    ScopeState* st = nullptr;
+    std::shared_ptr<ScopeState> st;
     {
         std::shared_lock blk(bank_mtx_);
         st = find_scope_locked(write_scope);
     }
     if (!st) return false;
     std::unique_lock slk(st->mtx);
+    if (st->dropped) return false;
     update_ward_trees(*st, /*force_rebuild=*/true);
     return true;
 }
 
 bool LsaMemoryBank::drop_scope(const std::string& scope) {
-    std::unique_ptr<ScopeState> removed;
+    std::shared_ptr<ScopeState> removed;
     fs::path target_dir = root_dir_ / sanitize_scope_dir(scope);
     {
         std::unique_lock blk(bank_mtx_);
@@ -1021,30 +1032,48 @@ bool LsaMemoryBank::drop_scope(const std::string& scope) {
         }
     }
     bool had_mem = (removed != nullptr);
+    bool had_dir = false;
     if (removed) {
         std::unique_lock slk(removed->mtx);
+        removed->dropped = true;
         removed->episodes.clear();
+        removed->ep_index.clear();
+        removed->blk_to_ep.clear();
+        removed->blk_to_local.clear();
         removed->keys_f16.clear();
-    }
-    std::error_code ec;
-    const bool had_dir = fs::exists(target_dir, ec);
-    if (had_dir) {
-        fs::remove_all(target_dir, ec);
+        removed->postings.clear();
+        removed->ep_doc_len.clear();
+        removed->total_blks = 0;
+        removed->total_doc_len = 0;
+        removed->live_ep_count = 0;
+        for (auto& tr : removed->trees) tr = LayerWardTree{};
+        std::error_code ec;
+        had_dir = fs::exists(target_dir, ec);
+        if (had_dir) {
+            fs::remove_all(target_dir, ec);
+        }
+    } else {
+        std::error_code ec;
+        had_dir = fs::exists(target_dir, ec);
+        if (had_dir) {
+            fs::remove_all(target_dir, ec);
+        }
     }
     return had_mem || had_dir;
 }
 
 std::vector<LsaScopeStats> LsaMemoryBank::stats(const std::vector<std::string>& allowed_scopes) const {
     std::vector<LsaScopeStats> out;
-    std::vector<ScopeState*> targets;
+    std::vector<std::shared_ptr<ScopeState>> targets;
     {
         std::shared_lock blk(bank_mtx_);
         for (const auto& sc : allowed_scopes) {
-            if (auto* p = find_scope_locked(sc)) targets.push_back(p);
+            if (auto p = find_scope_locked(sc)) targets.push_back(p);
         }
     }
-    for (ScopeState* st : targets) {
+    for (const auto& st : targets) {
         std::shared_lock slk(st->mtx);
+        if (st->dropped) continue;
         LsaScopeStats s;
         s.scope = st->scope;
         s.episodes_live = st->live_ep_count;

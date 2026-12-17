@@ -179,6 +179,7 @@ struct Tier2ColdKvPool {
     static size_t estimate_host_bytes_for_tokens(int cold_tokens);
     static size_t estimate_vram_hot_tier_bytes(int cold_tokens, int cache_blks_per_layer, bool vram_idx, bool idx_i8);
     void reset_cache(cudaStream_t stream);
+    void sync_local_ring_from_cold(int seq_len, cudaStream_t stream);
     void destroy();
     ~Tier2ColdKvPool() { destroy(); }
 };
@@ -231,6 +232,31 @@ void launch_photon_skip_kv_write_mode_a(
 void launch_photon_mode_b_compact(
     QsaPagedKvCache& kv,
     int num_exact_tokens,           // multiple of 8 (prefix region to compact 8->1)
+    cudaStream_t stream
+);
+
+// Direct GPU launchers for Tier-2 hot-tier unit tests (CLOCK-LFU resolver & INT8 indexer scorer).
+void launch_tier2_clock_resolve(
+    const Tier2ColdKvPool& tier2,
+    int qsa_ord,
+    const int32_t* sel_blks,
+    const int32_t* sel_cnts,
+    int M,
+    int past_len,
+    bool has_local_ring,
+    cudaStream_t stream
+);
+
+void launch_qsa_indexer_score_m1(
+    const float* idx_q_f32,
+    const half* idx_pool_l,
+    float* scores_out,
+    int past_len,
+    int score_stride,
+    int vram_blocks,
+    const half* t2_idx_l,
+    const int8_t* t2_idx_i8_l,
+    const half* t2_idx_sc_l,
     cudaStream_t stream
 );
 

@@ -7,3 +7,12 @@ nefon/build-*/
 *.hfd
 *.hfp
 *.bin
+
+# Paper artifacts (kept in v1.0-paper tag, not in main branch)
+paper/*.pdf
+paper/*.tar.gz
+paper/figures/*.pdf
+
+# Raw benchmark data (55K+ lines, kept in v1.0-paper tag)
+data/raw/*.json
+data/raw/**/*.json

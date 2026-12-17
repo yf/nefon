@@ -1222,7 +1222,8 @@ void launch_photon_skip_kv_write_mode_a(
                 k_coarse_raw, v_coarse, d_skip_out, qsa.k_norm_p1, c_alpha,
                 vram_k, vram_v, vram_ks, vram_vs, kv.max_tokens,
                 t2_k, t2_v, t2_ks, t2_vs, t2_cap,
-                base_token_pos, off, cur);
+                base_token_pos, off, cur,
+                t2_rk, t2_rv, t2_rks, t2_rvs);
         }
 
         photon_skip_idx_pool_store_kernel<float><<<cur / 4, 128, 0, stream>>>(

@@ -45,6 +45,11 @@ struct ServerConfig {
     // Derive a thinking budget from the request's reasoning_effort (see effort_think_budget) when the
     // request sends no explicit budget. Off by default for the same reason as think_budget.
     bool think_budget_from_effort = false;
+    // Replay historical <think> blocks from assistant turns prior to the last user turn.
+    // Default true for backward compatibility; --no-preserve-thinking strips prior-turn thinking
+    // while keeping interleaved thinking within the current tool-calling turn (per-request
+    // preserve_thinking / chat_template_kwargs.preserve_thinking still overrides).
+    bool preserve_thinking = true;
     int photon_threshold = 8192;
     int device_id = 0;                     // GPU device index for cudaSetDevice on worker threads
     bool web_fetch_enabled = false;        // --web-tools / --no-web-tools (opt-in by default)
@@ -113,7 +118,7 @@ private:
     std::atomic<uint64_t> req_count_{0};
     std::atomic<uint64_t> err_count_{0};
     std::atomic<bool> busy_{false};
-    float calibrated_m1_ms_[2] = {0.0f, 0.0f}; // [0]=dense (<2048), [1]=sparse (>=2048); guarded by gen_mtx_
+    float calibrated_m1_ms_[4] = {0.0f, 0.0f, 0.0f, 0.0f}; // [0]=<2K, [1]=2K..32K, [2]=32K..128K, [3]=>=128K; guarded by gen_mtx_
     // Cumulative totals for GET /metrics. Times are microseconds so they stay integral atomics.
     struct Stats {
         std::atomic<uint64_t> completed{0}, cancelled{0}, zero_output{0};

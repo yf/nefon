@@ -44,7 +44,7 @@ public:
     void release();
 
     // Reset KV cache + recurrent GDN/PLE states for a fresh conversation
-    void reset_state();
+    void reset_state(bool skip_state_reset = false);
 
     // --- Multimodal (visual) support ----------------------------------------
     // Inject precomputed visual embeddings (FP32 rows, [N, HIDDEN_SIZE], e.g.
@@ -108,7 +108,7 @@ public:
     // and everything is put back by end_guest(). Returns false (nothing changed) when the request is not a guest:
     // no live session, the prompt shares the session's system/tools prefix (same agent: it becomes the session),
     // or it is too large (`footprint` = prompt + max new tokens). Prefer GuestScope below.
-    bool begin_guest(const int64_t* tokens, int M, int footprint);
+    bool begin_guest(const int64_t* tokens, int M, int footprint, Hash128 tenant_salt = {});
     void end_guest();
 
     // Polled between prefill chunks; returning true aborts the prefill with RequestCancelled. Set per request.
@@ -141,7 +141,9 @@ public:
         const int64_t* full_tokens,
         int total_M,
         int start_offset,
-        bool compute_logits = true
+        bool compute_logits = true,
+        int pinned_prefix = 0,
+        Hash128 tenant_salt = {}
     );
 
     // Mode B RecGen KV Compaction: collapses `num_exact_tokens` (multiple of 32) in VRAM 8->1!
@@ -194,7 +196,8 @@ public:
         int64_t pending_token,
         int draft_k,
         const SamplingParams& params,
-        uint64_t step_counter
+        uint64_t step_counter,
+        int64_t stop_token = -1
     );
 
     // End-to-end mathematically lossless speculative decode step using our 130 MiB
@@ -206,7 +209,8 @@ public:
         const SamplingParams& params,
         uint64_t step_counter,
         double* out_draft_ms = nullptr,
-        double* out_verify_ms = nullptr
+        double* out_verify_ms = nullptr,
+        int64_t stop_token = -1
     );
 
     SpeculativeAcceptResult decode_step_speculative_dflash2(
@@ -215,7 +219,8 @@ public:
         const SamplingParams& params,
         uint64_t step_counter,
         double* out_draft_ms = nullptr,
-        double* out_verify_ms = nullptr
+        double* out_verify_ms = nullptr,
+        int64_t stop_token = -1
     );
 
     SpeculativeAcceptResult decode_step_speculative_external(
@@ -223,7 +228,8 @@ public:
         const int64_t* draft_tokens,
         int draft_k,
         const SamplingParams& params,
-        uint64_t step_counter
+        uint64_t step_counter,
+        int64_t stop_token = -1
     );
 
     bool has_dfly2() const { return dfly2_.loaded; }
@@ -249,34 +255,54 @@ public:
         return 0;
     }
     int  mtp_remaining_slots() const {
-        return weights_.mtp.loaded ? std::max(0, mtp_kv_.max_tokens - mtp_kv_.seq_len) : 0;
+        if (!weights_.mtp.loaded) return 0;
+        if (mtp_kv_.ring_enabled()) {
+            // Windowed-MTP ring: logical positions wrap in place; only main context capacity bounds drafting.
+            return std::max(0, total_context_capacity() - kv_.seq_len);
+        }
+        return std::max(0, mtp_kv_.max_tokens - mtp_kv_.seq_len);
+    }
+    // Speculation room separating non-MTP drafters/n-gram from MTP slot gating.
+    int  speculative_room(int context_cap, int64_t pending_token) const {
+        const int ctx_room = context_cap - kv_.seq_len - 1;
+        const bool non_mtp = has_dflash2() || has_dfly2() || has_ngram_lookup_match(pending_token);
+        return non_mtp ? ctx_room : std::min(ctx_room, mtp_remaining_slots() - 1);
     }
     SpeculativeAcceptResult decode_step_speculative(
         int64_t pending_token,
         int draft_k,
         const SamplingParams& params,
-        uint64_t step_counter
+        uint64_t step_counter,
+        int64_t stop_token = -1
     ) {
         if (dflash2_.loaded()) {
-            return decode_step_speculative_dflash2(pending_token, draft_k, params, step_counter);
+            return decode_step_speculative_dflash2(pending_token, draft_k, params, step_counter,
+                                                   /*out_draft_ms=*/nullptr, /*out_verify_ms=*/nullptr,
+                                                   stop_token);
         }
         int64_t lookup_draft[4] = {};
         const int max_lk = std::min({4, std::max(draft_k, 2),
                                      std::max(0, total_context_capacity() - kv_.seq_len - 1)});
         const int lk = (max_lk >= 2 && cfg_.ngram_draft) ? lookup_ngram_draft(pending_token, max_lk, lookup_draft) : 0;
-        if (lk >= 2 && (!weights_.mtp.loaded || dfly2_.loaded || lk <= mtp_remaining_slots() - 1)) {
-            return decode_step_speculative_external(pending_token, lookup_draft, lk, params, step_counter);
+        if (lk >= 2) {
+            return decode_step_speculative_external(pending_token, lookup_draft, lk, params, step_counter,
+                                                    stop_token);
         }
         if (dfly2_.loaded) {
-            return decode_step_speculative_dfly2(pending_token, draft_k, params, step_counter);
+            return decode_step_speculative_dfly2(pending_token, draft_k, params, step_counter,
+                                                 /*out_draft_ms=*/nullptr, /*out_verify_ms=*/nullptr,
+                                                 stop_token);
         }
-        return decode_step_speculative_mtp(pending_token, draft_k, params, step_counter);
+        return decode_step_speculative_mtp(pending_token, draft_k, params, step_counter, stop_token);
     }
     int  dfly2_draft_k() const { return cfg_.dfly2_draft_k; }
     size_t vram_dfly2_mib() const { return dfly2_.total_vram_bytes >> 20; }
     size_t vram_dflash2_mib() const { return dflash2_.vram_bytes() >> 20; }
     bool has_photon() const { return photon_.loaded; }
     size_t vram_photon_mib() const { return photon_.total_vram_bytes >> 20; }
+    bool has_lora() const { return weights_.lora_rank > 0; }
+    int  lora_rank() const { return weights_.lora_rank; }
+    double vram_lora_mib() const { return double(weights_.total_lora_bytes) / (1024.0 * 1024.0); }
     const PrefixRingCache& prefix_ring() const { return prefix_ring_; }
     bool has_tier2_kv() const { return tier2_kv_.enabled; }
     int  total_context_capacity() const { return kv_.max_tokens + (tier2_kv_.enabled ? tier2_kv_.cold_max_tokens : 0); }
@@ -469,7 +495,7 @@ private:
     );
     // GDN anchor (state right after the exact front) for a restored leaf's span refreshes.
     // Runs before the leaf restore; leaves the compute stream synchronized.
-    void resolve_photon_anchor(const int64_t* tokens, int comp_start);
+    void resolve_photon_anchor(const int64_t* tokens, int comp_start, int pinned_prefix = 0, Hash128 tenant_salt = {});
     static constexpr int kMaxFrontRebuild = 4096; // largest exact front re-run for an anchor
 
     // Per-prefix PHOTON-DSA FP16 GDN checkpoints (replaces global static vector; spills to L3 NVMe when enabled).
@@ -487,7 +513,7 @@ private:
     uint64_t gdn_ckpt_epoch_ = 0;
     std::vector<half> gdn_ckpt_io_buf_; // reusable 30 MiB staging buffer for L3 disk I/O
     Hash128 active_gdn_ckpt_root_{};
-    static Hash128 compute_gdn_ckpt_root(const int64_t* full_tokens, int n_tokens);
+    static Hash128 compute_gdn_ckpt_root(const int64_t* full_tokens, int n_tokens, Hash128 tenant_salt = {});
     GdnCkptBucket* find_gdn_ckpt_bucket(Hash128 root);
     GdnCkptBucket& reset_gdn_ckpt_bucket(Hash128 root);
 
@@ -499,6 +525,8 @@ private:
     bool                 lazy_active_          = false;
     int                  lazy_comp_start_      = 0; // 4-aligned start of PHOTON-compressed region
     int                  lazy_comp_end_        = 0; // 4-aligned end of PHOTON-compressed region
+    int                  lazy_pinned_prefix_   = 0; // KVGov pinned system prefix for dirty-chunk writeback
+    Hash128              lazy_tenant_salt_{};       // KVGov tenant salt for dirty-chunk writeback
     int                  lazy_decode_steps_    = 0; // decode steps since prefill
     int                  lazy_triggers_used_   = 0; // bounded on-demand refresh bursts used so far
     int                  lazy_max_triggers_    = 1; // max bounded lazy-refresh bursts per request
@@ -511,6 +539,8 @@ private:
     // survive the request (see remember_session_refinement / resume_session).
     int sess_comp_start_ = 0;
     int sess_comp_end_   = 0;
+    int sess_pinned_prefix_ = 0;
+    Hash128 sess_tenant_salt_{};
     std::vector<int>     sess_tiles_;
     std::vector<uint8_t> sess_anchor_f16_;
     static constexpr size_t kAnchorBytes =
@@ -527,10 +557,10 @@ private:
     int32_t* d_mrope_table_ = nullptr;
     size_t mrope_cap_ = 0;
     std::vector<int64_t> recent_tokens_;
-    void append_recent_tokens(const int64_t* toks, int n);
+    void append_recent_tokens(const int64_t* toks, int n, bool advance_cursor = true);
 
     // In-place session resume: host copy of the recurrent state (GDN + conv + PLE conv + QSA idx tail) at `len`.
-    // QSA KV is append-only, so rolling back to `len` needs only `kv_.seq_len = len`.
+    // QSA KV is append-only, so rolling back to `len` needs only `kv_.seq_len = len` (+ Tier-2 ring refresh).
     struct RecurrentCheckpoint {
         std::vector<uint8_t> buf;
         int64_t ple_last_ids[2] = {0, 0};
@@ -539,22 +569,43 @@ private:
     RecurrentCheckpoint ckpt_sys_;            // end of the pinned system/tools prefix
     RecurrentCheckpoint ckpt_last_;           // end of the last prefilled prompt (= start of the assistant turn)
     std::vector<int64_t> session_prompt_;     // prompt whose KV occupies kv_[0, size); empty = nothing reusable
+    Hash128 session_tenant_salt_{};           // KVGov tenant salt owning the live VRAM session checkpoints
     void save_checkpoint(RecurrentCheckpoint& c, int len);
     void restore_checkpoint(const RecurrentCheckpoint& c);
-    int  resume_session(const int64_t* tokens, int M);
-    int  session_resume_len(const int64_t* tokens, int M) const;
+    int  resume_session(const int64_t* tokens, int M, Hash128 tenant_salt = {});
+    int  session_resume_len(const int64_t* tokens, int M, Hash128 tenant_salt = {}) const;
     struct SessionStash {
         RecurrentCheckpoint sys, last;
         std::vector<int64_t> prompt;
+        Hash128 tenant_salt{};
         std::vector<uint8_t> kv; // packed KV chunks [0, kv_chunks * BLOCK_TOKENS)
         int kv_chunks = 0;
         int sess_comp_start = 0;  // the session's LazyPHOTON memory, set aside with it
         int sess_comp_end   = 0;
+        int sess_pinned_prefix = 0;
+        Hash128 sess_tenant_salt{};
         std::vector<int>     sess_tiles;
         std::vector<uint8_t> sess_anchor;
     };
     SessionStash stash_;
     bool guest_ = false;
+
+    // Sub-block active-session live cursor (KVarN tail snapshot).
+    struct PendingBoundary {
+        int prefix_len = 0;
+        Hash128 parent_hash{};
+        Hash128 hash{};
+    };
+    Hash128 live_chain_hash_{};
+    int live_chain_base_ = 0;
+    bool live_cursor_valid_ = false;
+    bool last_turn_had_visuals_ = false;
+    std::vector<int64_t> live_tail_toks_;
+    std::vector<PendingBoundary> live_pending_boundaries_;
+    void invalidate_live_cursor();
+    void seed_live_cursor(const Hash128& chain_hash, int chain_base, const int64_t* tail_toks, int tail_count);
+    void advance_live_cursor(const int64_t* toks, int n);
+    void capture_live_tail_if_eligible();
     int consecutive_guests_ = 0;
     bool last_step_had_overhead_ = false;
     std::function<bool()> cancel_;
@@ -567,8 +618,8 @@ private:
 // Scope of a guest request; see HyperFoldEngine::begin_guest().
 class GuestScope {
 public:
-    GuestScope(HyperFoldEngine& e, const int64_t* tokens, int M, int footprint)
-        : e_(e), on_(e.begin_guest(tokens, M, footprint)) {}
+    GuestScope(HyperFoldEngine& e, const int64_t* tokens, int M, int footprint, Hash128 tenant_salt = {})
+        : e_(e), on_(e.begin_guest(tokens, M, footprint, tenant_salt)) {}
     ~GuestScope() { if (on_) e_.end_guest(); }
     GuestScope(const GuestScope&) = delete;
     GuestScope& operator=(const GuestScope&) = delete;

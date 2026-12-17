@@ -1,6 +1,7 @@
 #include "http_server.hpp"
 #include "server_helpers.hpp"
 #include "think_budget.hpp"
+#include "gaad_lite_drafter.hpp"
 #ifndef NEFON_VERSION
 #define NEFON_VERSION "dev"
 #endif
@@ -195,6 +196,11 @@ struct ToolChoiceForce {
 
     bool active() const { return waiting_close; }
     bool due() const { return triggered; }
+    // Boundary token for GaaD-lite spec verify: while waiting for `</think>`,
+    // the engine truncates the accepted prefix right after this token before
+    // committing KV/GDN state, so the following force_tool.inject() runs in
+    // the exact position (closing token as uncommitted pending). -1 = no bound.
+    int64_t stop_token() const { return waiting_close ? close_id : -1; }
 
     void observe(int64_t tok_id) {
         if (waiting_close && tok_id == close_id) {
@@ -228,6 +234,24 @@ struct ToolChoiceForce {
         return emit(pending);
     }
 };
+
+// Build the per-request GaaD-lite XML jump-forward drafter. Disabled when the
+// runtime toggle is off, tools are empty, or no tool schema is available.
+static GaaDLiteDrafter make_gaad_drafter(const Qwen4Tokenizer& tok,
+                                         const nlohmann::json& tools,
+                                         const ToolChoiceSpec& tool_choice,
+                                         bool enabled) {
+    if (!enabled || !tools.is_array() || tools.empty()) return GaaDLiteDrafter{};
+    std::string forced_name;
+    if (tool_choice.mode == ToolChoiceMode::Named) forced_name = tool_choice.function_name;
+    return GaaDLiteDrafter(
+        GaaDLiteDrafter::extract_tools(tools),
+        [&tok](const std::string& text) -> std::vector<int> {
+            const std::vector<int64_t> ids = tok.tokenize_segment(text, /*allow_special=*/true);
+            return std::vector<int>(ids.begin(), ids.end());
+        },
+        std::move(forced_name));
+}
 
 struct VisualOverrideGuard {
     HyperFoldEngine& eng;
@@ -794,7 +818,7 @@ struct OpenAiHttpServer::BatchScheduler {
                             as.step_ctr = 1;
                             as.emitted = 1;
                             as.was_batched = (s != 0 || !active.empty());
-                            as.spec_bucket = (as.job->prompt_ids.size() >= 2048) ? 1 : 0;
+                            as.spec_bucket = AdaptiveSpecController::context_bucket(as.job->prompt_ids.size());
                             as.spec.init(owner.engine_.has_spec_drafter(), owner.engine_.spec_max_draft_k(),
                                          as.job->sp.temperature, static_cast<int>(as.job->prompt_ids.size()),
                                          as.job->has_explicit_seed, owner.calibrated_m1_ms_[as.spec_bucket]);
@@ -821,9 +845,7 @@ struct OpenAiHttpServer::BatchScheduler {
                     }
                     try {
                         auto ts0 = std::chrono::steady_clock::now();
-                        const int spec_room = (owner.engine_.has_dflash2() || owner.engine_.has_dfly2())
-                            ? (slot_cap - owner.engine_.seq_len() - 1)
-                            : std::min(slot_cap - owner.engine_.seq_len() - 1, owner.engine_.mtp_remaining_slots() - 1);
+                        const int spec_room = owner.engine_.speculative_room(slot_cap, a.pending_tok);
                         const bool can_spec = (a.spec.use_spec || owner.engine_.has_ngram_lookup_match(a.pending_tok)) && (spec_room >= 1);
                         bool finished = false;
                         if (can_spec) {
@@ -919,11 +941,13 @@ OpenAiHttpServer::~OpenAiHttpServer() {
 }
 
 void OpenAiHttpServer::run() {
+#if !defined(_WIN32)
     std::signal(SIGPIPE, SIG_IGN);
 #if defined(SIGHUP)
     std::signal(SIGHUP, [](int) {
         g_lsa_acl_reload_requested.store(true, std::memory_order_release);
     });
+#endif
 #endif
     httplib::Server svr;
     svr_ptr_ = &svr;
@@ -992,6 +1016,9 @@ void OpenAiHttpServer::run() {
             {"max_batch_slots", engine_.max_batch_slots()},
             {"drafter", drafter},
             {"photon_enabled", engine_.has_photon()},
+            {"lora_enabled", engine_.has_lora()},
+            {"lora_rank", engine_.lora_rank()},
+            {"lora_vram_mib", std::round(engine_.vram_lora_mib() * 100.0) / 100.0},
             {"web_fetch_enabled", cfg_.web_fetch_enabled},
             {"web_search_enabled", cfg_.web_search_enabled},
             {"busy", busy_.load()},
@@ -1015,7 +1042,17 @@ void OpenAiHttpServer::run() {
                 {"spill_enabled", engine_.prefix_ring().disk_spill().enabled()},
                 {"l3_hits", engine_.prefix_ring().disk_spill().l3_kv_hits()},
                 {"l3_spills", engine_.prefix_ring().disk_spill().l3_spills()},
-                {"spill_mib", std::round(engine_.prefix_ring().disk_spill().total_bytes() / 104857.6) / 10.0}
+                {"spill_mib", std::round(engine_.prefix_ring().disk_spill().total_bytes() / 104857.6) / 10.0},
+                {"last_restore_ms", engine_.prefix_ring().last_restore_ms()},
+                {"last_restore_copied_chunks", engine_.prefix_ring().last_restore_copied_chunks()},
+                {"last_restore_skipped_chunks", engine_.prefix_ring().last_restore_skipped_chunks()},
+                {"total_restores", engine_.prefix_ring().total_restores()},
+                {"total_restore_ms", engine_.prefix_ring().total_restore_ms()},
+                {"kv_chunk_bytes", engine_.prefix_ring().kv_chunk_bytes()},
+                {"tail_slots", engine_.prefix_ring().tail_slots()},
+                {"tail_captures", engine_.prefix_ring().tail_captures()},
+                {"tail_hits", engine_.prefix_ring().tail_hits()},
+                {"last_tail_restore_ms", engine_.prefix_ring().last_tail_restore_ms()}
             }},
             {"totals", {
                 {"requests", req_count_.load()},
@@ -1089,6 +1126,7 @@ void OpenAiHttpServer::run() {
             {"vision_allow_http", cfg_.vision_allow_http},
             {"vision_allow_local_files", cfg_.vision_allow_local_files},
             {"think_budget", cfg_.think_budget},
+            {"preserve_thinking", cfg_.preserve_thinking},
             {"model_id", cfg_.model_id},
             {"busy", busy_.load()},
             {"requests", req_count_.load()},
@@ -1106,6 +1144,9 @@ void OpenAiHttpServer::run() {
             {"dflash2_vram_mib", engine_.vram_dflash2_mib()},
             {"mtp_enabled", engine_.has_mtp()},
             {"photon_enabled", engine_.has_photon()},
+            {"lora_enabled", engine_.has_lora()},
+            {"lora_rank", engine_.lora_rank()},
+            {"lora_vram_mib", std::round(engine_.vram_lora_mib() * 100.0) / 100.0},
             {"photon_dsa_enabled", engine_.has_photon() && std::getenv("HF_PHOTON_DSA") != nullptr && std::atoi(std::getenv("HF_PHOTON_DSA")) != 0},
             {"photon_threshold", cfg_.photon_threshold},
             {"photon_vram_mib", engine_.vram_photon_mib()},
@@ -1261,6 +1302,7 @@ void OpenAiHttpServer::run() {
 
         ChatEncodeOptions copts;
         copts.add_generation_prompt = true;
+        copts.preserve_thinking = cfg_.preserve_thinking;
         const nlohmann::json* ctk = (body.contains("chat_template_kwargs") && body["chat_template_kwargs"].is_object())
             ? &body["chat_template_kwargs"] : nullptr;
         if (body.contains("enable_thinking") && body["enable_thinking"].is_boolean()) {
@@ -1519,7 +1561,7 @@ void OpenAiHttpServer::run() {
                 }
                 CancelScope cancel(engine_, [&req] { return req.is_connection_closed(); });
                 GuestScope guest(engine_, prompt_ids.data(), static_cast<int>(prompt_ids.size()),
-                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16);
+                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16, req_tenant_salt);
                 const int restored = engine_.prefill_with_prefix_cache(
                     prompt_ids.data(), static_cast<int>(prompt_ids.size()),
                     /*compute_logits=*/true, /*save_imprints=*/!has_visuals,
@@ -1580,22 +1622,42 @@ void OpenAiHttpServer::run() {
                 // Self-tuning DFly2 adaptive controller: active across ALL temperatures (Prose, Vietnamese,
                 // <think> reasoning, Coding, JSON) with dynamic K ladder (5 <-> 3 <-> 2 <-> M=1 CUDA Graph)!
                 AdaptiveSpecController spec;
-                const int spec_bucket = (prompt_ids.size() >= 2048) ? 1 : 0;
+                const int spec_bucket = AdaptiveSpecController::context_bucket(prompt_ids.size());
                 spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                           static_cast<int>(prompt_ids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
+                const bool gaad_lite_on = gaad_lite_enabled();
+                GaaDLiteDrafter gaad_drafter = make_gaad_drafter(tok_, tools, tool_choice, gaad_lite_on);
                 while (cont) {
                     if (engine_.seq_len() + 1 > max_ctx) {
                         finish_reason = "length";
                         break;
                     }
                     auto ts0 = std::chrono::steady_clock::now();
-                    const int spec_room = (engine_.has_dflash2() || engine_.has_dfly2())
-                        ? (max_ctx - engine_.seq_len() - 1)
-                        : std::min(max_ctx - engine_.seq_len() - 1, engine_.mtp_remaining_slots() - 1);
-                    const bool can_spec = !force_tool.active() && (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
-                    if (can_spec) {
+                    const int spec_room = engine_.speculative_room(max_ctx, pending);
+                    const int gaad_room = max_ctx - engine_.seq_len() - 1;
+                    const int64_t gaad_pos = engine_.seq_len();
+                    std::vector<int64_t> gaad_draft;
+                    if (gaad_lite_on && gaad_room >= 1) {
+                        gaad_draft = gaad_drafter.draft(acc_content,
+                            std::min(gaad_room, GaaDLiteDrafter::kMaxDraftTokens), gaad_pos);
+                    }
+                    const int64_t spec_stop = gaad_lite_on ? force_tool.stop_token() : -1;
+                    const bool can_spec = (gaad_lite_on || !force_tool.active()) &&
+                                          (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
+                    if (!gaad_draft.empty()) {
+                        auto r = engine_.decode_step_speculative_external(pending, gaad_draft.data(),
+                            static_cast<int>(gaad_draft.size()), sp, step_ctr++, spec_stop);
+                        double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
+                        const bool had_oh = engine_.consume_step_overhead();
+                        for (int j = 0; j < r.num_emitted && cont; ++j) {
+                            cont = emit_token(r.emitted_tokens[j]);
+                        }
+                        pending = r.emitted_tokens[r.num_emitted - 1];
+                        gaad_drafter.observe(gaad_pos, r.num_accepted_drafts);
+                        spec.observe_spec(r.num_accepted_drafts, r.num_emitted, step_ms, had_oh);
+                    } else if (can_spec) {
                         const int k_req = std::min(spec.cur_k, spec_room);
-                        auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++);
+                        auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++, spec_stop);
                         double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
                         const bool had_oh = engine_.consume_step_overhead();
                         for (int j = 0; j < r.num_emitted && cont; ++j) {
@@ -1988,7 +2050,7 @@ void OpenAiHttpServer::run() {
                     }
                     CancelScope cancel(engine_, [&sink] { return !sink.is_writable(); });
                     GuestScope guest(engine_, pids.data(), static_cast<int>(pids.size()),
-                                     static_cast<int>(pids.size()) + max_tokens + 16);
+                                     static_cast<int>(pids.size()) + max_tokens + 16, req_tenant_salt);
                     const int restored = engine_.prefill_with_prefix_cache(
                         pids.data(), static_cast<int>(pids.size()),
                         /*compute_logits=*/true, /*save_imprints=*/!has_visuals_stream,
@@ -2026,6 +2088,9 @@ void OpenAiHttpServer::run() {
                     if (prefill_forced_tool) {
                         tc_parser.feed(forced_tool_text, emit_content_delta, emit_tool_delta);
                     }
+                    std::string gaad_content = prefill_forced_tool ? forced_tool_text : std::string{};
+                    const bool gaad_lite_on = gaad_lite_enabled();
+                    GaaDLiteDrafter gaad_drafter = make_gaad_drafter(tok_, tdefs, tool_choice, gaad_lite_on);
 
                     SamplingParams sp{};
                     sp.temperature = temperature;
@@ -2049,6 +2114,7 @@ void OpenAiHttpServer::run() {
                         std::string piece = utf8.push(tok_.decode_one(tok_id, false));
                         if (!piece.empty()) {
                             auto [dr, dc] = splitter.feed(piece);
+                            gaad_content += dc;
                             if (!dr.empty()) {
                                 queue_sse({
                                     {"id", req_id}, {"object", "chat.completion.chunk"},
@@ -2086,7 +2152,7 @@ void OpenAiHttpServer::run() {
                     }
 
                     AdaptiveSpecController spec;
-                    const int spec_bucket = (pids.size() >= 2048) ? 1 : 0;
+                    const int spec_bucket = AdaptiveSpecController::context_bucket(pids.size());
                     spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                               static_cast<int>(pids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
                     while (cont && sink.is_writable()) {
@@ -2095,13 +2161,32 @@ void OpenAiHttpServer::run() {
                             break;
                         }
                         auto ts0 = std::chrono::steady_clock::now();
-                        const int spec_room = (engine_.has_dflash2() || engine_.has_dfly2())
-                            ? (max_ctx - engine_.seq_len() - 1)
-                            : std::min(max_ctx - engine_.seq_len() - 1, engine_.mtp_remaining_slots() - 1);
-                        const bool can_spec = !force_tool.active() && (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
-                        if (can_spec) {
+                        const int spec_room = engine_.speculative_room(max_ctx, pending);
+                        const int gaad_room = max_ctx - engine_.seq_len() - 1;
+                        const int64_t gaad_pos = engine_.seq_len();
+                        std::vector<int64_t> gaad_draft;
+                        if (gaad_lite_on && gaad_room >= 1) {
+                            gaad_draft = gaad_drafter.draft(gaad_content,
+                                std::min(gaad_room, GaaDLiteDrafter::kMaxDraftTokens), gaad_pos);
+                        }
+                        const int64_t spec_stop = gaad_lite_on ? force_tool.stop_token() : -1;
+                        const bool can_spec = (gaad_lite_on || !force_tool.active()) &&
+                                              (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
+                        if (!gaad_draft.empty()) {
+                            auto r = engine_.decode_step_speculative_external(pending, gaad_draft.data(),
+                                static_cast<int>(gaad_draft.size()), sp, step_ctr++, spec_stop);
+                            double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
+                            const bool had_oh = engine_.consume_step_overhead();
+                            for (int j = 0; j < r.num_emitted && cont; ++j) {
+                                cont = emit_sse_tok(r.emitted_tokens[j]);
+                            }
+                            flush_sse();
+                            pending = r.emitted_tokens[r.num_emitted - 1];
+                            gaad_drafter.observe(gaad_pos, r.num_accepted_drafts);
+                            spec.observe_spec(r.num_accepted_drafts, r.num_emitted, step_ms, had_oh);
+                        } else if (can_spec) {
                             const int k_req = std::min(spec.cur_k, spec_room);
-                            auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++);
+                            auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++, spec_stop);
                             double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
                             const bool had_oh = engine_.consume_step_overhead();
                             for (int j = 0; j < r.num_emitted && cont; ++j) {
@@ -2402,7 +2487,7 @@ void OpenAiHttpServer::run() {
                 }
                 CancelScope cancel(engine_, [&req] { return req.is_connection_closed(); });
                 GuestScope guest(engine_, prompt_ids.data(), static_cast<int>(prompt_ids.size()),
-                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16);
+                                 static_cast<int>(prompt_ids.size()) + max_tokens + 16, req_tenant_salt);
                 const int restored = engine_.prefill_with_prefix_cache(
                     prompt_ids.data(), static_cast<int>(prompt_ids.size()),
                     /*compute_logits=*/true, /*save_imprints=*/!has_visuals,
@@ -2461,19 +2546,37 @@ void OpenAiHttpServer::run() {
                 }
 
                 AdaptiveSpecController spec;
-                const int spec_bucket = (prompt_ids.size() >= 2048) ? 1 : 0;
+                const int spec_bucket = AdaptiveSpecController::context_bucket(prompt_ids.size());
                 spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                           static_cast<int>(prompt_ids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
+                const bool gaad_lite_on = gaad_lite_enabled();
+                GaaDLiteDrafter gaad_drafter = make_gaad_drafter(tok_, tools, tool_choice, gaad_lite_on);
                 while (cont) {
                     if (engine_.seq_len() + 1 > max_ctx) { stop_reason = "max_tokens"; break; }
                     auto ts0 = std::chrono::steady_clock::now();
-                    const int spec_room = (engine_.has_dflash2() || engine_.has_dfly2())
-                        ? (max_ctx - engine_.seq_len() - 1)
-                        : std::min(max_ctx - engine_.seq_len() - 1, engine_.mtp_remaining_slots() - 1);
-                    const bool can_spec = !force_tool.active() && (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
-                    if (can_spec) {
+                    const int spec_room = engine_.speculative_room(max_ctx, pending);
+                    const int gaad_room = max_ctx - engine_.seq_len() - 1;
+                    const int64_t gaad_pos = engine_.seq_len();
+                    std::vector<int64_t> gaad_draft;
+                    if (gaad_lite_on && gaad_room >= 1) {
+                        gaad_draft = gaad_drafter.draft(acc_content,
+                            std::min(gaad_room, GaaDLiteDrafter::kMaxDraftTokens), gaad_pos);
+                    }
+                    const int64_t spec_stop = gaad_lite_on ? force_tool.stop_token() : -1;
+                    const bool can_spec = (gaad_lite_on || !force_tool.active()) &&
+                                          (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
+                    if (!gaad_draft.empty()) {
+                        auto r = engine_.decode_step_speculative_external(pending, gaad_draft.data(),
+                            static_cast<int>(gaad_draft.size()), sp, step_ctr++, spec_stop);
+                        double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
+                        const bool had_oh = engine_.consume_step_overhead();
+                        for (int j = 0; j < r.num_emitted && cont; ++j) cont = emit_token(r.emitted_tokens[j]);
+                        pending = r.emitted_tokens[r.num_emitted - 1];
+                        gaad_drafter.observe(gaad_pos, r.num_accepted_drafts);
+                        spec.observe_spec(r.num_accepted_drafts, r.num_emitted, step_ms, had_oh);
+                    } else if (can_spec) {
                         const int k_req = std::min(spec.cur_k, spec_room);
-                        auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++);
+                        auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++, spec_stop);
                         double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
                         const bool had_oh = engine_.consume_step_overhead();
                         for (int j = 0; j < r.num_emitted && cont; ++j) cont = emit_token(r.emitted_tokens[j]);
@@ -2651,7 +2754,7 @@ void OpenAiHttpServer::run() {
                     }
                     CancelScope cancel(engine_, [&sink] { return !sink.is_writable(); });
                     GuestScope guest(engine_, pids.data(), static_cast<int>(pids.size()),
-                                     static_cast<int>(pids.size()) + max_tokens + 16);
+                                     static_cast<int>(pids.size()) + max_tokens + 16, req_tenant_salt);
                     const int restored = engine_.prefill_with_prefix_cache(
                         pids.data(), static_cast<int>(pids.size()),
                         /*compute_logits=*/true, /*save_imprints=*/!has_visuals_stream,
@@ -2766,6 +2869,9 @@ void OpenAiHttpServer::run() {
                     if (prefill_forced_tool) {
                         tc_parser.feed(forced_tool_text, emit_text_delta, emit_tool_block);
                     }
+                    std::string gaad_content = prefill_forced_tool ? forced_tool_text : std::string{};
+                    const bool gaad_lite_on = gaad_lite_enabled();
+                    GaaDLiteDrafter gaad_drafter = make_gaad_drafter(tok_, tdefs, tool_choice, gaad_lite_on);
 
                     SamplingParams sp{};
                     sp.temperature = temperature;
@@ -2783,6 +2889,7 @@ void OpenAiHttpServer::run() {
                         std::string piece = utf8.push(tok_.decode_one(tok_id, false));
                         if (!piece.empty()) {
                             auto [dr, dc] = splitter.feed(piece);
+                            gaad_content += dc;
                             if (!dr.empty()) emit_think_delta(dr);
                             if (!dc.empty()) {
                                 std::string safe_dc = dc;
@@ -2814,19 +2921,36 @@ void OpenAiHttpServer::run() {
                     }
 
                     AdaptiveSpecController spec;
-                    const int spec_bucket = (pids.size() >= 2048) ? 1 : 0;
+                    const int spec_bucket = AdaptiveSpecController::context_bucket(pids.size());
                     spec.init(engine_.has_spec_drafter(), engine_.spec_max_draft_k(), sp.temperature,
                               static_cast<int>(pids.size()), has_explicit_seed, calibrated_m1_ms_[spec_bucket]);
                     while (cont && sink.is_writable()) {
                         if (engine_.seq_len() + 1 > max_ctx) { stop_reason = "max_tokens"; break; }
                         auto ts0 = std::chrono::steady_clock::now();
-                        const int spec_room = (engine_.has_dflash2() || engine_.has_dfly2())
-                            ? (max_ctx - engine_.seq_len() - 1)
-                            : std::min(max_ctx - engine_.seq_len() - 1, engine_.mtp_remaining_slots() - 1);
-                        const bool can_spec = !force_tool.active() && (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
-                        if (can_spec) {
+                        const int spec_room = engine_.speculative_room(max_ctx, pending);
+                        const int gaad_room = max_ctx - engine_.seq_len() - 1;
+                        const int64_t gaad_pos = engine_.seq_len();
+                        std::vector<int64_t> gaad_draft;
+                        if (gaad_lite_on && gaad_room >= 1) {
+                            gaad_draft = gaad_drafter.draft(gaad_content,
+                                std::min(gaad_room, GaaDLiteDrafter::kMaxDraftTokens), gaad_pos);
+                        }
+                        const int64_t spec_stop = gaad_lite_on ? force_tool.stop_token() : -1;
+                        const bool can_spec = (gaad_lite_on || !force_tool.active()) &&
+                                              (spec.use_spec || engine_.has_ngram_lookup_match(pending)) && (spec_room >= 1);
+                        if (!gaad_draft.empty()) {
+                            auto r = engine_.decode_step_speculative_external(pending, gaad_draft.data(),
+                                static_cast<int>(gaad_draft.size()), sp, step_ctr++, spec_stop);
+                            double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
+                            const bool had_oh = engine_.consume_step_overhead();
+                            for (int j = 0; j < r.num_emitted && cont; ++j) cont = emit_sse_tok(r.emitted_tokens[j]);
+                            flush_ev();
+                            pending = r.emitted_tokens[r.num_emitted - 1];
+                            gaad_drafter.observe(gaad_pos, r.num_accepted_drafts);
+                            spec.observe_spec(r.num_accepted_drafts, r.num_emitted, step_ms, had_oh);
+                        } else if (can_spec) {
                             const int k_req = std::min(spec.cur_k, spec_room);
-                            auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++);
+                            auto r = engine_.decode_step_speculative(pending, k_req, sp, step_ctr++, spec_stop);
                             double step_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ts0).count();
                             const bool had_oh = engine_.consume_step_overhead();
                             for (int j = 0; j < r.num_emitted && cont; ++j) cont = emit_sse_tok(r.emitted_tokens[j]);
@@ -2998,6 +3122,7 @@ void OpenAiHttpServer::run() {
             std::vector<uint16_t> full_k_f16, q_dummy;
             double gpu_ms = 0.0;
             {
+                (void)cudaSetDevice(cfg_.device_id);  // Ensure correct GPU for multi-GPU setups
                 ExclusiveGuard eg(exclusive_waiters_, gen_mtx_, scheduler_.get());
                 BusyGuard bg(busy_);
                 auto tg0 = std::chrono::steady_clock::now();
@@ -3060,9 +3185,11 @@ void OpenAiHttpServer::run() {
             return;
         }
         const int top_k = std::clamp(body.value("top_k", 5), 1, 50);
-        const int top_buckets = std::clamp(body.value("top_buckets", 96), 8, 512);
+        const int top_buckets = std::clamp(body.value("top_buckets", 256), 8, 1024);
         const bool include_text = body.value("include_text", false);
         const std::string mode = body.value("mode", std::string("hybrid"));
+        const float rrf_bm25_w = std::clamp(body.value("rrf_bm25_weight", 1.5f), 0.0f, 10.0f);
+        const float rrf_lsa_w  = std::clamp(body.value("rrf_lsa_weight",  1.0f), 0.0f, 10.0f);
 
         std::vector<std::string> req_scopes;
         if (body.contains("scopes") && body["scopes"].is_array()) {
@@ -3094,6 +3221,7 @@ void OpenAiHttpServer::run() {
                 if (q_ids.size() > 512) q_ids.resize(512);
                 std::vector<uint16_t> k_dummy, q_full_f16;
                 {
+                    (void)cudaSetDevice(cfg_.device_id);  // Ensure correct GPU for multi-GPU setups
                     ExclusiveGuard eg(exclusive_waiters_, gen_mtx_, scheduler_.get());
                     BusyGuard bg(busy_);
                     auto tg0 = std::chrono::steady_clock::now();
@@ -3111,7 +3239,7 @@ void OpenAiHttpServer::run() {
             auto hits = lsa_memory_->recall(
                 allowed_scopes, query,
                 q_nope64.empty() ? nullptr : q_nope64.data(), n_q_vecs,
-                top_k, top_buckets, include_text, mode);
+                top_k, top_buckets, include_text, mode, rrf_bm25_w, rrf_lsa_w);
 
             nlohmann::json arr = nlohmann::json::array();
             for (const auto& h : hits) {
@@ -3259,6 +3387,13 @@ void OpenAiHttpServer::run() {
             ++err_count_;
             res.status = 401;
             res.set_content(nlohmann::json{{"error", {{"message", "Unauthorized: valid Bearer token required"}}}}.dump(), "application/json");
+            return;
+        }
+        // Admin-only endpoint: require explicit admin: true flag on principal
+        if (!pol->admin) {
+            ++err_count_;
+            res.status = 403;
+            res.set_content(nlohmann::json{{"error", {{"message", "Forbidden: admin principal required for ACL reload"}}}}.dump(), "application/json");
             return;
         }
         try {

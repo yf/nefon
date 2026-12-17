@@ -32,6 +32,7 @@ struct PrincipalPolicy {
     std::unordered_set<std::string> read_scope_set;
     Hash128 tenant_salt{};
     bool ephemeral = false;  // true => temporary benchmark/test principal allowed to drop its own write_scope
+    bool admin     = false;  // true => principal authorized to invoke admin endpoints (e.g. /v1/memory/reload_acl)
 };
 
 // Constant-time string comparison for Bearer tokens (prevents timing oracle).
@@ -347,7 +348,10 @@ private:
             fs.dev = static_cast<uint64_t>(st.st_dev);
             fs.ino = static_cast<uint64_t>(st.st_ino);
             fs.size = static_cast<int64_t>(st.st_size);
-#if defined(__APPLE__)
+#if defined(_WIN32)
+            fs.mtime_sec = static_cast<int64_t>(st.st_mtime);
+            fs.mtime_nsec = 0;
+#elif defined(__APPLE__)
             fs.mtime_sec = static_cast<int64_t>(st.st_mtimespec.tv_sec);
             fs.mtime_nsec = static_cast<int64_t>(st.st_mtimespec.tv_nsec);
 #else
@@ -372,6 +376,7 @@ private:
             pol.token        = it.value().at("token").get<std::string>();
             pol.write_scope  = it.value().at("write_scope").get<std::string>();
             pol.ephemeral    = it.value().value("ephemeral", false);
+            pol.admin        = it.value().value("admin", false);
             for (const auto& rs : it.value().at("read_scopes")) {
                 std::string s = rs.get<std::string>();
                 if (pol.read_scope_set.insert(s).second) {

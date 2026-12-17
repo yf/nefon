@@ -1,6 +1,10 @@
 #include "photon_adapter.cuh"
 
+#if defined(_WIN32)
+#include "win_compat.hpp"
+#else
 #include <sys/mman.h>
+#endif
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -73,6 +77,17 @@ void Tier2ColdKvPool::init(int vram_cap_tokens, size_t max_host_bytes, bool stri
     const size_t total_raw = kv_bytes * 2 + sc_bytes * 2 + idx_bytes;
     host_bytes = align_up(total_raw, 2ULL << 20); // 2 MiB HugePage alignment
 
+#if defined(_WIN32)
+    // Windows has no MAP_HUGETLB: commit the pool with VirtualAlloc and pin it
+    // with the HIP runtime below. Large pages are a Linux-only optimisation.
+    (void)strict_hugepages;
+    void* ptr = hf::win::anon_map(host_bytes);
+    if (!ptr) {
+        throw std::runtime_error("Tier2ColdKvPool failed VirtualAlloc (" +
+                                 std::to_string(host_bytes >> 20) + " MiB)");
+    }
+    used_hugetlb = false;
+#else
     void* ptr = mmap(nullptr, host_bytes, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB | MAP_POPULATE, -1, 0);
     if (ptr != MAP_FAILED) {
@@ -92,6 +107,7 @@ void Tier2ColdKvPool::init(int vram_cap_tokens, size_t max_host_bytes, bool stri
 #endif
         used_hugetlb = false;
     }
+#endif
 
     host_base = ptr;
     owns_mapping = true;
@@ -283,10 +299,79 @@ void Tier2ColdKvPool::reset_cache(cudaStream_t stream) {
     HF_CUDA_CHECK(cudaMemsetAsync(d_gen_counter, 0,    10ULL * sizeof(uint32_t), stream));
 }
 
+namespace {
+
+__global__ __launch_bounds__(256)
+void tier2_sync_local_ring_kernel(
+    const int8_t* __restrict__ d_k_int8,
+    const int8_t* __restrict__ d_v_int8,
+    const half*   __restrict__ d_k_scale,
+    const half*   __restrict__ d_v_scale,
+    int8_t* __restrict__ d_ring_k,
+    int8_t* __restrict__ d_ring_v,
+    half*   __restrict__ d_ring_ks,
+    half*   __restrict__ d_ring_vs,
+    int cold_max_tokens,
+    int vram_token_cap,
+    int start_tok,
+    int n_tok
+) {
+    const int t = static_cast<int>(blockIdx.x);
+    const int q = static_cast<int>(blockIdx.y);
+    const int d = static_cast<int>(threadIdx.x);
+    if (t >= n_tok) return;
+
+    const int tok  = start_tok + t;
+    const int ctok = tok - vram_token_cap;
+    const int rpos = tok & Tier2ColdKvPool::LOCAL_RING_MASK;
+
+    const size_t src_kv_base = (static_cast<size_t>(q) * cold_max_tokens + ctok) * 2 * 256;
+    const size_t dst_kv_base = (static_cast<size_t>(q) * Tier2ColdKvPool::LOCAL_RING_TOKENS + rpos) * 2 * 256;
+    #pragma unroll
+    for (int h = 0; h < 2; ++h) {
+        const size_t so = src_kv_base + static_cast<size_t>(h) * 256 + d;
+        const size_t doff = dst_kv_base + static_cast<size_t>(h) * 256 + d;
+        d_ring_k[doff] = d_k_int8[so];
+        d_ring_v[doff] = d_v_int8[so];
+    }
+    if (d < 8) {
+        const size_t src_sc_base = (static_cast<size_t>(q) * cold_max_tokens + ctok) * 2 * 8;
+        const size_t dst_sc_base = (static_cast<size_t>(q) * Tier2ColdKvPool::LOCAL_RING_TOKENS + rpos) * 2 * 8;
+        #pragma unroll
+        for (int h = 0; h < 2; ++h) {
+            const size_t so = src_sc_base + static_cast<size_t>(h) * 8 + d;
+            const size_t doff = dst_sc_base + static_cast<size_t>(h) * 8 + d;
+            d_ring_ks[doff] = d_k_scale[so];
+            d_ring_vs[doff] = d_v_scale[so];
+        }
+    }
+}
+
+} // namespace
+
+void Tier2ColdKvPool::sync_local_ring_from_cold(int seq_len, cudaStream_t stream) {
+    if (!enabled || !d_ring_k || !d_ring_v || !d_ring_ks || !d_ring_vs) return;
+    if (!d_k_int8 || !d_v_int8 || !d_k_scale || !d_v_scale) return;
+    const int end_tok = std::min(seq_len, vram_token_cap + cold_max_tokens);
+    const int start_tok = std::max(vram_token_cap, end_tok - LOCAL_RING_TOKENS);
+    const int n_tok = end_tok - start_tok;
+    if (n_tok <= 0) return;
+
+    tier2_sync_local_ring_kernel<<<dim3(static_cast<unsigned>(n_tok), 10), 256, 0, stream>>>(
+        d_k_int8, d_v_int8, d_k_scale, d_v_scale,
+        d_ring_k, d_ring_v, d_ring_ks, d_ring_vs,
+        cold_max_tokens, vram_token_cap, start_tok, n_tok);
+    HF_CUDA_CHECK(cudaPeekAtLastError());
+}
+
 void Tier2ColdKvPool::destroy() {
     if (host_base && owns_mapping) {
         cudaHostUnregister(host_base);
+#if defined(_WIN32)
+        hf::win::anon_unmap(host_base);
+#else
         munmap(host_base, host_bytes);
+#endif
     }
     host_base = nullptr;
     owns_mapping = false;

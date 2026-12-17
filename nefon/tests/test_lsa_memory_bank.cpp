@@ -10,11 +10,13 @@
 #include "lsa_memory_bank.hpp"
 #include "lsa_rope_utils.hpp"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include <vector>
 
 using namespace hf;
@@ -304,7 +306,91 @@ int main() {
         std::printf("  [ok] Thread-Safe ACL Hot-Reload (auto stat, bad-JSON guard, SIGHUP, ephemeral drop)\n");
     }
 
+    // ---- 7. Admin Principal Flag Gating (reload_acl authorization) ----
+    {
+        LsaAuthRegistry admin_auth;
+        admin_auth.load_from_json(nlohmann::json::parse(R"({
+            "server_secret": "admin-secret",
+            "principals": {
+                "ops_admin": {"token": "tok_admin", "write_scope": "private:ops", "read_scopes": ["private:ops"], "admin": true},
+                "regular":   {"token": "tok_reg",   "write_scope": "private:reg", "read_scopes": ["private:reg"]},
+                "bench":     {"token": "tok_bench", "write_scope": "private:bench", "read_scopes": ["private:bench"], "ephemeral": true}
+            }
+        })"));
+        const auto p_adm = admin_auth.authenticate_header("Bearer tok_admin");
+        const auto p_reg = admin_auth.authenticate_header("Bearer tok_reg");
+        const auto p_bnc = admin_auth.authenticate_header("Bearer tok_bench");
+        check(p_adm && p_adm->admin, "admin:true principal must have admin flag set");
+        check(p_reg && !p_reg->admin, "regular principal must default to admin=false");
+        check(p_bnc && !p_bnc->admin && p_bnc->ephemeral, "ephemeral principal must default to admin=false");
+        std::printf("  [ok] Admin Principal Flag Gating (admin=true vs default false)\n");
+    }
+
+    // ---- 8. Concurrent drop_scope() vs all 6 operations (UAF / race stress test) ----
+    {
+        const fs::path race_dir = tmp_dir / "race_bank";
+        LsaMemoryBank race_bank(race_dir);
+        const auto kvec = make_directional_keys(4, 7, 2.5f);
+        const auto qvec = make_directional_query(7, 4);
+        std::atomic<bool> stop{false};
+
+        std::thread dropper([&]() {
+            for (int i = 0; i < 60; ++i) {
+                race_bank.drop_scope("session:race:tmp");
+                std::this_thread::yield();
+            }
+            stop.store(true, std::memory_order_release);
+        });
+        std::thread writer([&]() {
+            int seq = 0;
+            while (!stop.load(std::memory_order_acquire)) {
+                const std::string id = "ep_" + std::to_string(seq++);
+                race_bank.ingest("session:race:tmp", id, "2026-12-15", "alpha beta gamma", 16, 4,
+                                 kvec.data(), {"a", "b", "c", "d"}, nlohmann::json::object());
+                race_bank.forget_episode("session:race:tmp", id);
+                race_bank.compact_scope("session:race:tmp");
+            }
+        });
+        std::thread reader([&]() {
+            while (!stop.load(std::memory_order_acquire)) {
+                (void)race_bank.recall({"session:race:tmp"}, "alpha", qvec.data(), 4, 5, 64, false, "hybrid");
+                LsaEpisodeRecord rec{};
+                (void)race_bank.get_episode({"session:race:tmp"}, "ep_0", rec);
+                (void)race_bank.stats({"session:race:tmp"});
+            }
+        });
+        dropper.join();
+        writer.join();
+        reader.join();
+        std::printf("  [ok] Concurrent drop_scope() vs ingest/recall/get/forget/compact/stats (0 UAF)\n");
+    }
+
+    // ---- 9. Asymmetric RRF weights & cross-lingual zero-BM25 fallback ----
+    {
+        const fs::path rrf_dir = tmp_dir / "rrf_bank";
+        LsaMemoryBank rrf_bank(rrf_dir);
+        const auto k_lex = make_directional_keys(4, 1, 2.5f);
+        const auto k_sem = make_directional_keys(4, 2, 2.5f);
+        rrf_bank.ingest("private:rrf", "ep_lex", "2026-12-17", "quantum widget benchmark alpha", 16, 4,
+                        k_lex.data(), {"a", "b", "c", "d"}, nlohmann::json::object());
+        rrf_bank.ingest("private:rrf", "ep_sem", "2026-12-17", "unrelated lexical tokens only", 16, 4,
+                        k_sem.data(), {"a", "b", "c", "d"}, nlohmann::json::object());
+
+        // Query aligned lexically with ep_lex, neurally with ep_sem:
+        // Under 1.5:1 BM25:LSA default, ep_lex (BM25 #1) outranks ep_sem (LSA #1).
+        const auto q_sem = make_directional_query(2, 4);
+        auto h_asym = rrf_bank.recall({"private:rrf"}, "quantum widget", q_sem.data(), 4, 2, 256, false, "hybrid", 1.5f, 1.0f);
+        check(h_asym.size() == 2 && h_asym[0].episode_id == "ep_lex",
+              "asymmetric RRF (1.5:1) should rank lexical exact hit first");
+
+        // Cross-lingual / zero-overlap query (0 BM25 hits): asymmetric RRF falls back purely to LSA with zero loss.
+        auto h_xling = rrf_bank.recall({"private:rrf"}, "квантовый виджет без совпадений", q_sem.data(), 4, 2, 256, false, "hybrid", 1.5f, 1.0f);
+        check(!h_xling.empty() && h_xling[0].episode_id == "ep_sem" && h_xling[0].bm25_score == 0.0f && h_xling[0].lsa_score > 0.0f,
+              "zero-BM25 cross-lingual query must fall back to neural LSA rank-1");
+        std::printf("  [ok] Asymmetric RRF (1.5:1) & zero-BM25 cross-lingual fallback\n");
+    }
+
     fs::remove_all(tmp_dir);
-    std::printf("PASS test_lsa_memory_bank (all 8 suites passed!)\n");
+    std::printf("PASS test_lsa_memory_bank (all 11 suites passed!)\n");
     return 0;
 }

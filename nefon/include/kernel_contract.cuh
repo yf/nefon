@@ -98,7 +98,17 @@ struct QsaPagedKvCache {
     float* kvarn_rot_scratch = nullptr; // [16 * 2][128][256] FP32 shared quantizer scratch
 
     void init_from_remaining_arena(StaticGpuArena& arena, kvarn::KVarNMode mode = kvarn::KVarNMode::OFF);
-    void reset() { seq_len = 0; }
+    void reset() { seq_len = 0; ring_wrapped_flag = 0; }
+
+    // Optional windowed sliding sink+ring mode (MTP drafter KV cache only; default off).
+    // Logical position -> physical slot mapping is identity while logical_pos < max_tokens,
+    // then wraps inside [ring_sink .. max_tokens). Non-MTP caches keep ring_sink = -1.
+    int ring_sink = -1;            // >= 0 => ring enabled; number of permanent sink tokens
+    int ring_len = 0;              // max_tokens - ring_sink (or max_tokens for no-sink fallback)
+    int ring_wrapped_flag = 0;     // sticky host flag: a write reached logical pos >= max_tokens
+    int32_t* slot_logical_pos = nullptr; // [max_tokens] logical pos per physical slot, -1 = empty
+    bool ring_enabled() const { return ring_sink >= 0 && ring_len > 0 && slot_logical_pos != nullptr; }
+    void reset_ring(cudaStream_t stream = nullptr);
 };
 
 // ============================================================================
@@ -106,6 +116,16 @@ struct QsaPagedKvCache {
 // ============================================================================
 void launch_wht128_in_f16(
     const half* x, const half* suh, half* x_rot,
+    int M, int K, cudaStream_t stream
+);
+
+// Multi-suh input rotation for 2 projections sharing the same x (bit-exact, count=2).
+// Writes x_rot_all layout [2, M, K] (projection 0 at offset 0, projection 1 at M*K).
+void launch_wht128_in_multi_f16_pair(
+    const half* x,
+    const half* suh0,
+    const half* suh1,
+    half* x_rot_all,
     int M, int K, cudaStream_t stream
 );
 
@@ -148,7 +168,8 @@ void launch_exl3_linear_prefill(
     float* y_f32,
     half* y_f16,
     int M,
-    cudaStream_t stream
+    cudaStream_t stream,
+    bool input_prerotated = false
 );
 
 // Batched Grouped MoE Prefill (M > 8): reads each active 4-bpw expert once per <=16-token group!
@@ -161,7 +182,7 @@ void launch_moe_prefill(
     cudaStream_t stream
 );
 
-// Same as launch_exl3_linear for M <= 8, when caller ALREADY applied suh * x -> WHT-128!
+// Input is ALREADY suh * x -> WHT-128 rotated: decode path for M <= 8, prefill path for M > 8.
 void launch_exl3_linear_prerotated(
     const half* x_rot,
     void* scratch,
@@ -283,6 +304,18 @@ void launch_ple_engram_forward(
     half* const* batch_ple_conv_ptrs = nullptr
 );
 
+// Test-only: runs the fused PLE key/value projection kernel for M tokens
+// (exercised by tests/test_ple_decode_parity.cu).
+void test_launch_ple_key_val_proj_decode(
+    const half* emb_f16,      // [M, PLE_EMBED_DIM]
+    const half* key_proj,     // [HC_FLAT_DIM, PLE_EMBED_DIM]
+    const half* value_proj,   // [HIDDEN_SIZE, PLE_EMBED_DIM]
+    float* key_out,          // [M, HC_FLAT_DIM]
+    float* val_out,          // [M, HIDDEN_SIZE]
+    int M,
+    cudaStream_t stream
+);
+
 // ============================================================================
 // GatedDeltaNet (30 layers) + 18 us Dual-Slot Speculative Rollback
 // ============================================================================
@@ -353,6 +386,31 @@ void launch_qsa_kvarn_write_and_flush(
     int max_tokens,
     kvarn::KVarNMode mode,
     cudaStream_t stream
+);
+
+void launch_qsa_lora_qkv_add(
+    const half* x_f16,
+    const QsaLoraWeights& lora,
+    float* qg_f32,
+    float* k_f32,
+    float* v_f32,
+    void* scratch_buf,
+    int M,
+    cublasHandle_t cublas,
+    cudaStream_t stream,
+    int force_batch_mode = -1
+);
+
+void launch_qsa_lora_o_add(
+    const half* attn_f16,
+    const QsaLoraWeights& lora,
+    bool prerotated,
+    float* out_f32,
+    void* scratch_buf,
+    int M,
+    cublasHandle_t cublas,
+    cudaStream_t stream,
+    int force_batch_mode = -1
 );
 
 struct QsaBatchDesc {

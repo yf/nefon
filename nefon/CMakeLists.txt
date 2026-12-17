@@ -5,12 +5,12 @@ if(NEFON_USE_HIP)
     if(NOT DEFINED CMAKE_HIP_ARCHITECTURES)
         set(CMAKE_HIP_ARCHITECTURES "gfx1150" CACHE STRING "AMD HIP target architectures")
     endif()
-    project(nefon VERSION 0.4.7 LANGUAGES C CXX HIP)
+    project(nefon VERSION 0.4.22 LANGUAGES C CXX HIP)
 else()
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
         set(CMAKE_CUDA_ARCHITECTURES 86)
     endif()
-    project(nefon VERSION 0.4.7 LANGUAGES C CXX CUDA)
+    project(nefon VERSION 0.4.22 LANGUAGES C CXX CUDA)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -77,6 +77,11 @@ set(NEFON_GPU_SOURCES
     csrc/inkling2/inkling2_engine.cu
     csrc/inkling2/inkling2_dspark.cu
     csrc/inkling2/inkling2_dflash2.cu
+    csrc/qwen4exp/ggml_quants.cu
+    csrc/qwen4exp/qwen4exp_kernels.cu
+    csrc/qwen4exp/qwen4exp_moe.cu
+    csrc/qwen4exp/qwen4exp_engine.cu
+    csrc/qwen4exp/qwen4exp_draft.cu
 )
 
 set(NEFON_HOST_SOURCES
@@ -91,6 +96,7 @@ set(NEFON_HOST_SOURCES
     csrc/memory/lsa_memory_bank.cpp
     csrc/inkling2/inkling2_chat.cpp
     csrc/inkling2/inkling2_http_server.cpp
+    csrc/qwen4exp/qwen4exp_http_server.cpp
 )
 
 set(NEFON_CORE_SOURCES ${NEFON_GPU_SOURCES} ${NEFON_HOST_SOURCES})
@@ -163,6 +169,8 @@ if(BUILD_TESTING)
     if(NEFON_USE_HIP)
         set_source_files_properties(
             tests/test_prefix_ring_cache.cu tests/test_photon_prefix_capture.cu
+            tests/test_tier2_hot_tier.cu tests/test_hip_fused_parity.cu tests/test_qsa_lora.cu
+            tests/test_ple_decode_parity.cu tests/test_df2_fused_kv.cu tests/test_mtp_window_ring.cu
             PROPERTIES LANGUAGE HIP)
     endif()
     # Streaming UTF-8 decoder (CPU).
@@ -178,6 +186,10 @@ if(BUILD_TESTING)
     add_executable(test_tool_call_params tests/test_tool_call_params.cpp)
     target_link_libraries(test_tool_call_params PRIVATE nefon_core)
     add_test(NAME tool_call_params COMMAND test_tool_call_params)
+    # GaaD-lite XML <tool_call> jump-forward drafter (CPU).
+    add_executable(test_gaad_lite tests/test_gaad_lite.cpp)
+    target_link_libraries(test_gaad_lite PRIVATE nefon_core)
+    add_test(NAME gaad_lite COMMAND test_gaad_lite)
 
     add_executable(test_prefix_disk_spill tests/test_prefix_disk_spill.cpp)
     target_link_libraries(test_prefix_disk_spill PRIVATE nefon_core)
@@ -218,6 +230,35 @@ if(BUILD_TESTING)
     add_test(NAME prefix_ring_cache COMMAND test_prefix_ring_cache)
     set_tests_properties(prefix_ring_cache PROPERTIES LABELS "gpu")
 
+    add_executable(test_tier2_hot_tier tests/test_tier2_hot_tier.cu)
+    target_link_libraries(test_tier2_hot_tier PRIVATE nefon_core)
+    add_test(NAME tier2_hot_tier COMMAND test_tier2_hot_tier)
+    set_tests_properties(tier2_hot_tier PROPERTIES LABELS "gpu")
+
+    # Fused-path parity for PR #20 (HC single-pass, multi-WHT, GDN prefill, MTP norm+WHT).
+    add_executable(test_hip_fused_parity tests/test_hip_fused_parity.cu)
+    target_link_libraries(test_hip_fused_parity PRIVATE nefon_core)
+    add_test(NAME hip_fused_parity COMMAND test_hip_fused_parity)
+    set_tests_properties(hip_fused_parity PROPERTIES LABELS "gpu")
+
+    # Windowed-MTP sliding sink+ring parity / wrap / rollback (synthetic weights, GPU).
+    add_executable(test_mtp_window_ring tests/test_mtp_window_ring.cu)
+    target_link_libraries(test_mtp_window_ring PRIVATE nefon_core)
+    add_test(NAME mtp_window_ring COMMAND test_mtp_window_ring)
+    set_tests_properties(mtp_window_ring PROPERTIES LABELS "gpu")
+
+    # PLE fused key/value projection decode parity for M = 1, 2, 4, 6, 7, 8 (CPU FP32 reference).
+    add_executable(test_ple_decode_parity tests/test_ple_decode_parity.cu)
+    target_link_libraries(test_ple_decode_parity PRIVATE nefon_core)
+    add_test(NAME ple_decode_parity COMMAND test_ple_decode_parity)
+    set_tests_properties(ple_decode_parity PROPERTIES LABELS "gpu")
+
+    # DFlash2 fused Q8 K/V projection decode parity for M = 1..8 against baseline.
+    add_executable(test_df2_fused_kv tests/test_df2_fused_kv.cu)
+    target_link_libraries(test_df2_fused_kv PRIVATE nefon_core)
+    add_test(NAME df2_fused_kv COMMAND test_df2_fused_kv)
+    set_tests_properties(df2_fused_kv PROPERTIES LABELS "gpu")
+
     # CPU-only sweep over the PHOTON prefix layout guards (front anchor, split, leaf).
     add_executable(test_photon_prefix_layout tests/test_photon_prefix_layout.cpp)
     target_include_directories(test_photon_prefix_layout PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -245,15 +286,35 @@ if(BUILD_TESTING)
         set_source_files_properties(tests/test_inkling2_moe.cu PROPERTIES LANGUAGE HIP)
         set_source_files_properties(tests/test_inkling2_engine.cu PROPERTIES LANGUAGE HIP)
         set_source_files_properties(tests/test_kvarn_kv.cu PROPERTIES LANGUAGE HIP)
+        set_source_files_properties(tests/test_ggml_quants.cu PROPERTIES LANGUAGE HIP)
+        set_source_files_properties(tests/test_qwen4exp_draft.cu PROPERTIES LANGUAGE HIP)
+        set_source_files_properties(tests/test_hip_qsa_parity.cu PROPERTIES LANGUAGE HIP)
     endif()
+    add_executable(test_ggml_quants tests/test_ggml_quants.cu)
+    target_link_libraries(test_ggml_quants PRIVATE nefon_core)
+    add_test(NAME ggml_quants COMMAND test_ggml_quants)
+    set_tests_properties(ggml_quants PROPERTIES LABELS "gpu")
+    add_executable(test_qwen4exp_draft tests/test_qwen4exp_draft.cu)
+    target_link_libraries(test_qwen4exp_draft PRIVATE nefon_core)
+    add_test(NAME qwen4exp_draft COMMAND test_qwen4exp_draft)
+    set_tests_properties(qwen4exp_draft PROPERTIES LABELS "gpu")
     add_executable(test_kvarn_kv tests/test_kvarn_kv.cu)
     target_link_libraries(test_kvarn_kv PRIVATE nefon_core)
     add_test(NAME kvarn_kv COMMAND test_kvarn_kv)
     set_tests_properties(kvarn_kv PROPERTIES LABELS "gpu")
+    add_executable(test_hip_qsa_parity tests/test_hip_qsa_parity.cu)
+    target_link_libraries(test_hip_qsa_parity PRIVATE nefon_core)
+    add_test(NAME hip_qsa_parity COMMAND test_hip_qsa_parity)
+    set_tests_properties(hip_qsa_parity PROPERTIES LABELS "gpu")
     add_executable(test_nvfp4_mxfp8 tests/test_nvfp4_mxfp8.cu)
     target_link_libraries(test_nvfp4_mxfp8 PRIVATE nefon_core)
     add_test(NAME nvfp4_mxfp8 COMMAND test_nvfp4_mxfp8)
     set_tests_properties(nvfp4_mxfp8 PROPERTIES LABELS "gpu")
+
+    add_executable(test_qsa_lora tests/test_qsa_lora.cu)
+    target_link_libraries(test_qsa_lora PRIVATE nefon_core)
+    add_test(NAME qsa_lora COMMAND test_qsa_lora)
+    set_tests_properties(qsa_lora PROPERTIES LABELS "gpu")
 
     add_executable(test_inkling2_primitives tests/test_inkling2_primitives.cu)
     target_link_libraries(test_inkling2_primitives PRIVATE nefon_core)
