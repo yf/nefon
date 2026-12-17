@@ -5,12 +5,12 @@ if(NEFON_USE_HIP)
     if(NOT DEFINED CMAKE_HIP_ARCHITECTURES)
         set(CMAKE_HIP_ARCHITECTURES "gfx1150" CACHE STRING "AMD HIP target architectures")
     endif()
-    project(nefon VERSION 0.4.16 LANGUAGES C CXX HIP)
+    project(nefon VERSION 0.4.22 LANGUAGES C CXX HIP)
 else()
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
         set(CMAKE_CUDA_ARCHITECTURES 86)
     endif()
-    project(nefon VERSION 0.4.16 LANGUAGES C CXX CUDA)
+    project(nefon VERSION 0.4.22 LANGUAGES C CXX CUDA)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -170,7 +170,7 @@ if(BUILD_TESTING)
         set_source_files_properties(
             tests/test_prefix_ring_cache.cu tests/test_photon_prefix_capture.cu
             tests/test_tier2_hot_tier.cu tests/test_hip_fused_parity.cu tests/test_qsa_lora.cu
-            tests/test_ple_decode_parity.cu
+            tests/test_ple_decode_parity.cu tests/test_df2_fused_kv.cu tests/test_mtp_window_ring.cu
             PROPERTIES LANGUAGE HIP)
     endif()
     # Streaming UTF-8 decoder (CPU).
@@ -186,6 +186,10 @@ if(BUILD_TESTING)
     add_executable(test_tool_call_params tests/test_tool_call_params.cpp)
     target_link_libraries(test_tool_call_params PRIVATE nefon_core)
     add_test(NAME tool_call_params COMMAND test_tool_call_params)
+    # GaaD-lite XML <tool_call> jump-forward drafter (CPU).
+    add_executable(test_gaad_lite tests/test_gaad_lite.cpp)
+    target_link_libraries(test_gaad_lite PRIVATE nefon_core)
+    add_test(NAME gaad_lite COMMAND test_gaad_lite)
 
     add_executable(test_prefix_disk_spill tests/test_prefix_disk_spill.cpp)
     target_link_libraries(test_prefix_disk_spill PRIVATE nefon_core)
@@ -237,11 +241,23 @@ if(BUILD_TESTING)
     add_test(NAME hip_fused_parity COMMAND test_hip_fused_parity)
     set_tests_properties(hip_fused_parity PROPERTIES LABELS "gpu")
 
+    # Windowed-MTP sliding sink+ring parity / wrap / rollback (synthetic weights, GPU).
+    add_executable(test_mtp_window_ring tests/test_mtp_window_ring.cu)
+    target_link_libraries(test_mtp_window_ring PRIVATE nefon_core)
+    add_test(NAME mtp_window_ring COMMAND test_mtp_window_ring)
+    set_tests_properties(mtp_window_ring PROPERTIES LABELS "gpu")
+
     # PLE fused key/value projection decode parity for M = 1, 2, 4, 6, 7, 8 (CPU FP32 reference).
     add_executable(test_ple_decode_parity tests/test_ple_decode_parity.cu)
     target_link_libraries(test_ple_decode_parity PRIVATE nefon_core)
     add_test(NAME ple_decode_parity COMMAND test_ple_decode_parity)
     set_tests_properties(ple_decode_parity PROPERTIES LABELS "gpu")
+
+    # DFlash2 fused Q8 K/V projection decode parity for M = 1..8 against baseline.
+    add_executable(test_df2_fused_kv tests/test_df2_fused_kv.cu)
+    target_link_libraries(test_df2_fused_kv PRIVATE nefon_core)
+    add_test(NAME df2_fused_kv COMMAND test_df2_fused_kv)
+    set_tests_properties(df2_fused_kv PROPERTIES LABELS "gpu")
 
     # CPU-only sweep over the PHOTON prefix layout guards (front anchor, split, leaf).
     add_executable(test_photon_prefix_layout tests/test_photon_prefix_layout.cpp)
