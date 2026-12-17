@@ -307,7 +307,15 @@ def run_benchmark(
         )
         if memory_dir:
             print(f"  [ok] Post-run memory dirs     : {post_dirs}")
-            assert post_dirs == pre_dirs, f"Disk memory directories changed! before={pre_dirs}, after={post_dirs}"
+            # Session dirs legitimately come and go as the agent works during the run;
+            # the benchmark must not leak its own ephemeral scopes or drop pre-existing dirs.
+            leaked = [d for d in post_dirs if "lme_bench" in d]
+            assert not leaked, f"Benchmark leaked ephemeral scope dirs: {leaked}"
+            pre_stable = sorted(d for d in pre_dirs if not d.startswith("session__"))
+            post_stable = sorted(d for d in post_dirs if not d.startswith("session__"))
+            assert post_stable == pre_stable, (
+                f"Persistent memory dirs changed! before={pre_stable}, after={post_stable}"
+            )
         assert st_revoked == 401, f"Revoked bench token still accepted ({st_revoked})!"
         assert st_hf == 200 and health_f.get("lsa_auth_principals") == orig_principal_count, (
             f"Principal count mismatch after restore: {health_f}"
