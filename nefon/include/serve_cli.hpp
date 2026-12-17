@@ -300,6 +300,8 @@ inline ServeCliOptions parse_serve_cli(int argc, const char* const* argv) {
         }
         else if (a == "--think-budget") opt.scfg.think_budget = std::stoi(next());
         else if (a == "--think-budget-from-effort") opt.scfg.think_budget_from_effort = true;
+        else if (a == "--preserve-thinking") opt.scfg.preserve_thinking = true;
+        else if (a == "--no-preserve-thinking") opt.scfg.preserve_thinking = false;
         else if (a == "--no-vision") opt.scfg.vision_enabled = false;
         else if (a == "--vision-max-attachments") {
             int n = std::stoi(next());
@@ -391,7 +393,7 @@ inline void print_serve_usage() {
                 "[--vram-kv-cap <tok>] [--max-context <tok>] [--default-max-tokens 4096] "
                 "[--kv-cache <int8|kvarn-k4v2|kvarn-k4v4>] [--max-batch <1..8>] [--moe-ram-gib <GiB>] "
                 "[--hc-quant <q8|q4|bf16>] [--moe-tail-skip <float>] [--draft-model <path.gguf>] "
-                "[--think-budget <tok>] [--think-budget-from-effort] [--session-resume]\n"
+                "[--think-budget <tok>] [--think-budget-from-effort] [--preserve-thinking|--no-preserve-thinking] [--session-resume]\n"
                 "       Web UI tools (off by default): [--web-tools | --no-web-tools] [--web-search | --no-web-search]\n"
                 "       Multimodal (image/video requests; inline base64 data URIs only by default):\n"
                 "       [--no-vision] [--vision-max-attachments 16] [--vision-max-pixels 589824] [--vision-min-pixels 65536]\n"

@@ -45,6 +45,11 @@ struct ServerConfig {
     // Derive a thinking budget from the request's reasoning_effort (see effort_think_budget) when the
     // request sends no explicit budget. Off by default for the same reason as think_budget.
     bool think_budget_from_effort = false;
+    // Replay historical <think> blocks from assistant turns prior to the last user turn.
+    // Default true for backward compatibility; --no-preserve-thinking strips prior-turn thinking
+    // while keeping interleaved thinking within the current tool-calling turn (per-request
+    // preserve_thinking / chat_template_kwargs.preserve_thinking still overrides).
+    bool preserve_thinking = true;
     int photon_threshold = 8192;
     int device_id = 0;                     // GPU device index for cudaSetDevice on worker threads
     bool web_fetch_enabled = false;        // --web-tools / --no-web-tools (opt-in by default)

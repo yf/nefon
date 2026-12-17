@@ -1126,6 +1126,7 @@ void OpenAiHttpServer::run() {
             {"vision_allow_http", cfg_.vision_allow_http},
             {"vision_allow_local_files", cfg_.vision_allow_local_files},
             {"think_budget", cfg_.think_budget},
+            {"preserve_thinking", cfg_.preserve_thinking},
             {"model_id", cfg_.model_id},
             {"busy", busy_.load()},
             {"requests", req_count_.load()},
@@ -1301,6 +1302,7 @@ void OpenAiHttpServer::run() {
 
         ChatEncodeOptions copts;
         copts.add_generation_prompt = true;
+        copts.preserve_thinking = cfg_.preserve_thinking;
         const nlohmann::json* ctk = (body.contains("chat_template_kwargs") && body["chat_template_kwargs"].is_object())
             ? &body["chat_template_kwargs"] : nullptr;
         if (body.contains("enable_thinking") && body["enable_thinking"].is_boolean()) {

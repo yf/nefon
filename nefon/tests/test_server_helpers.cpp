@@ -1014,6 +1014,27 @@ void test_lora_cli() {
     }
 }
 
+void test_preserve_thinking_cli() {
+    {
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m"};
+        auto opt = parse_serve_cli(3, argv);
+        check(opt.scfg.preserve_thinking && opt.unknown_flags.empty(),
+              "CLI preserve_thinking defaults to true");
+    }
+    {
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m", "--no-preserve-thinking"};
+        auto opt = parse_serve_cli(4, argv);
+        check(!opt.scfg.preserve_thinking && opt.unknown_flags.empty(),
+              "CLI --no-preserve-thinking disables prior-turn thinking replay");
+    }
+    {
+        const char* argv[] = {"nefon-serve", "--model", "/tmp/m", "--no-preserve-thinking", "--preserve-thinking"};
+        auto opt = parse_serve_cli(5, argv);
+        check(opt.scfg.preserve_thinking && opt.unknown_flags.empty(),
+              "CLI --preserve-thinking re-enables prior-turn thinking replay");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1036,6 +1057,7 @@ int main() {
     test_min_vram_opt_in_cli();
     test_web_ui_telemetry();
     test_lora_cli();
+    test_preserve_thinking_cli();
     std::printf("== server helpers: %s (%d failed) ==\n", g_fail ? "FAILED" : "passed", g_fail);
     return g_fail ? 1 : 0;
 }
