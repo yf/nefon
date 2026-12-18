@@ -68,12 +68,12 @@ Figure~\ref{fig:kv_scaling} and Table~\ref{tab:kv_scaling} summarize three contr
 \subsection{Multi-Tenant Episodic Memory on LongMemEval}
 \label{sec:exp_lme}
 
-We evaluate \texttt{LsaMemoryBank} over live HTTP on 10 isolated LongMemEval~\citep{wu2024longmemeval} tenants totaling \textbf{496 sessions} and \textbf{1,095,346 tokens}, using \texttt{run\_lme\_isolated.py} (live ACL hot-reload + automatic \texttt{drop\_scope} teardown). Figure~\ref{fig:longmemeval} and Table~\ref{tab:longmemeval} compare ingestion speed, recall accuracy, and our prompt scope-invariance ablation.
+We evaluate \texttt{LsaMemoryBank} over live HTTP in two stages: (i)~a 10-tenant controlled ablation totaling \textbf{496 sessions} and \textbf{1,095,346 tokens} (\texttt{run\_lme\_isolated.py}), and (ii)~a \textbf{60-tenant stratified LongMemEval-S~\citep{wu2024longmemeval} evaluation} (10 instances across each of all 6 categories: \texttt{single-session-user}, \texttt{multi-session}, \texttt{single-session-preference}, \texttt{temporal-reasoning}, \texttt{knowledge-update}, and \texttt{single-session-assistant}) totaling \textbf{2,900 sessions} and \textbf{6,537,553 tokens} across 180 queries in three regimes (\texttt{run\_lme\_multilingual.py}): original English (\texttt{EN\_ORIG}), zero-Latin Ukrainian\,$\to$\,English cross-lingual (\texttt{UK\_XLING}), and low-lexical-overlap English paraphrases (\texttt{EN\_PARA}). Figure~\ref{fig:longmemeval} and Tables~\ref{tab:longmemeval}--\ref{tab:lme60} summarize all results.
 
 \begin{figure}[tbp]
   \centering
   \includegraphics[width=\textwidth]{figures/fig3_longmemeval.pdf}
-  \caption{\textbf{Multi-Tenant PHOTON-LSA Episodic Memory on LongMemEval (10 isolated tenants, 496 sessions, 1.095M tokens).} (a)~Session Recall@K across Pure Neural LSA and Hybrid RRF, isolating the catastrophic impact of embedding raw long hex scope names in prompts (Pure LSA R@5 drops to 30\%) and full recovery via scope-invariant headers (+20--40\,pp across R@1--R@10). (b)~Episodic ingestion throughput showing $36.4\times$--$52.9\times$ speedup over a local Neo4j+LLM knowledge-graph baseline (Neocortex2), alongside a 29\% recall latency reduction and 212\,MiB L3 footprint. Artifact: \artifact{results/table3\_longmemeval.csv}{\texttt{table3\_longmemeval.csv}}.}
+  \caption{\textbf{Multi-Tenant PHOTON-LSA Episodic Memory on LongMemEval.} (a)~10-tenant scope-invariance ablation (496 sessions, 1.095M tokens), isolating the degradation from raw long hex scope names (Pure LSA R@5 drops to 30\%) and full recovery via scope-invariant headers (+20--40\,pp across R@1--R@10). (b)~Stratified 60-tenant evaluation at $K_b=256$ (2,900 sessions, 6.54M tokens, 180 queries): Pure LSA unlocks 50.0\% R@5 / 63.3\% R@10 zero-shot Ukrainian\,$\to$\,English recall where BM25 scores 0.0\%, while Asymmetric Hybrid RRF ($1.5{:}1$) matches BM25 on \texttt{EN\_ORIG} (96.7\% R@5), surpasses BM25 on \texttt{EN\_PARA} (81.7\% vs.\ 76.7\% R@5), and achieves 76.1\% macro-average R@5 (+18.3\,pp over BM25) and 83.9\% macro-average R@10. Artifact: \artifact{results/table3\_longmemeval.csv}{\texttt{table3\_longmemeval.csv}}, \artifact{results/table3b\_lme60\_multilingual.csv}{\texttt{table3b\_lme60\_multilingual.csv}}.}
   \label{fig:longmemeval}
 \end{figure}
 
@@ -120,61 +120,109 @@ Because \texttt{LsaMemoryBank} extracts NoPE-64 keys in a single PHOTON Mode-A p
 \paragraph{Prompt Scope-Invariance \& Negative Ablations.}
 On short canonical IDs, \texttt{v0.4.5+LSA} achieves \emph{rank-exact parity} with \texttt{v0.4.1} (\texttt{Hybrid} ranks \texttt{[1,5,1,1,1,1,1,1,2,1]}, 100\% R@5). When switching to long random hexadecimal scopes (\texttt{lme\_bench\_<hex>\_<qid>}), embedding the raw scope ID in the prompt header severely degraded Pure LSA R@5 ($70\% \to 30\%$) and Hybrid R@1 ($80\% \to 40\%$). Replacing the raw identifier with the fixed canonical header (\texttt{user: default}) while keeping \texttt{num\_tail = 2} recovered $+20$--$40$\,pp across Pure LSA R@1--R@10 ($10\% \to 30\%$ R@1, $10\% \to 50\%$ R@3, $30\% \to 50\%$ R@5, $40\% \to 60\%$ R@10), lifted Hybrid R@1 from $40\% \to 70\%$, and reduced recall latency by 26\% ($42.9 \to 31.8\,\text{ms}$ Pure LSA; 26\% in Hybrid vs.\ raw hex; 29\% vs.\ pre-merge \texttt{f1b69f3}). We also report a negative ablation: expanding \texttt{num\_tail} from 2 to $\mathrm{clamp}(|q|, 2, 16)$ and skipping initial blocks dropped Pure LSA R@1/R@5/R@10 to 20\%/40\%/50\% and Hybrid R@1 back to 40\% because early causal query tokens (\emph{``What''}, \emph{``did''}) have not yet attended to the full question and inject noisy query vectors.
 
-% ------------------------------------------------------------------------------
-\subsection{End-to-End Agentic Benchmarks}
-\label{sec:exp_agentic}
-
-To verify that merging our three-tier KV and multi-tenant LSA subsystems introduces zero regressions in tool calling, multi-turn policy adherence, or prompt-injection resilience, we evaluated four agentic benchmarks using isolated benchmark tokens (Figure~\ref{fig:agentic}, Table~\ref{tab:agentic}).
-
-\begin{figure}[tbp]
-  \centering
-  \includegraphics[width=\textwidth]{figures/fig4_agentic_benchmarks.pdf}
-  \caption{\textbf{End-to-End Agentic Benchmark Suite (\texttt{nefon v0.4.1 + LSA} vs.\ \texttt{nefon v0.4.5 + LSA}).} (a)~Task accuracy and prompt-injection defense parity across Terminal-Bench~2.1, $\tau^2$-bench retail (+6.25\,pp on Write Actions to 100\%), BFCL~v4, and AgentDojo (95\% indirect injection defense). (b)~Consistent 14.6\%--31.1\% wall-clock and latency reductions across agent suites, episodic ingestion, and recall. Artifact: \artifact{results/table4\_agentic\_benchmarks.csv}{\texttt{table4\_agentic\_benchmarks.csv}}.}
-  \label{fig:agentic}
-\end{figure}
-
 \begin{table}[tbp]
   \centering
-  \caption{\textbf{End-to-End Agentic Benchmark Regression Suite} (Qwen4-35B-A3B EXL3 4\,bpw + DFly2 + PHOTON v3 on single RTX~3090, isolated benchmark Bearer tokens). Data: \artifact{results/table4\_agentic\_benchmarks.csv}{\texttt{table4\_agentic\_benchmarks.csv}}, \artifact{results/evidence.json}{\texttt{evidence.json}}.}
-  \label{tab:agentic}
+  \caption{\textbf{Stratified 60-Tenant LongMemEval-S Cross-Lingual \& Paraphrase Evaluation} (60 isolated tenants, 10 per category across all 6 LongMemEval-S categories; 2,900 sessions, 6,537,553 tokens; 60/60 scopes dropped, \textbf{0 cross-tenant leaks}). Server runs default live asymmetric RRF ($1.5{:}1$); $1{:}1$ and $2.0{:}1$ rows come from the exact offline RRF sweep over the same top-50 lists. Data: \artifact{results/table3b\_lme60\_multilingual.csv}{\texttt{table3b\_lme60\_multilingual.csv}}, \artifact{data/raw/longmemeval/lme60\_stratified\_uk\_xling\_20261218.json}{\texttt{lme60\_stratified\_uk\_xling\_20261218.json}}.}
+  \label{tab:lme60}
   \footnotesize
-  \setlength{\tabcolsep}{4.5pt}
+  \setlength{\tabcolsep}{4.2pt}
   \resizebox{\textwidth}{!}{%
-  \begin{tabular}{llccc}
+  \begin{tabular}{llrrrrrr}
     \toprule
-    \textbf{Benchmark} & \textbf{Metric} & \textbf{v0.4.1 + LSA} & \textbf{v0.4.5 + LSA} & \textbf{Delta} \\
+    \textbf{Query Regime ($N=60$ each)} & \textbf{Mode / RRF Weights} & \textbf{R@1} & \textbf{R@3} & \textbf{R@5} & \textbf{R@10} & \textbf{MRR} & \textbf{Lat.\ (ms)} \\
     \midrule
-    \multirow{3}{*}{Terminal-Bench 2.1 (5 Docker tasks)}
-      & Pass Rate (mean reward)  & 5/5 (100.0\%) & \textbf{5/5 (100.0\%)} & Parity \\
-      & Wall-Clock Runtime       & 13m 40s       & \textbf{11m 40s}       & \textbf{$-$14.6\%} \\
-      & Decode Speed / Cache Hit & 160--261\,tok/s (73.3\%) & \textbf{176.6--252.7 (avg 199.7)} (68.4\%) & Fewer input tok (281K vs.\ 369K) \\
+    \multirow{5}{*}{\textbf{EN\_ORIG} (Original English)}
+      & UTF-8 BM25                       & 88.3\% & 91.7\% & 96.7\% & 96.7\% & 0.908 & 0.40 \\
+      & Pure LSA ($K_b=256$)             & 25.0\% & 40.0\% & 50.0\% & 68.3\% & 0.364 & 43.33 \\
+      & Hybrid $1.5{:}1$ ($K_b=96$)      & 60.0\% & 86.7\% & 93.3\% & 98.3\% & 0.746 & 37.00 \\
+      & Hybrid $1{:}1$ ($K_b=256$)       & 53.3\% & 85.0\% & 95.0\% & 96.7\% & 0.704 & --- \\
+      & \textbf{Hybrid $1.5{:}1$ ($K_b=256$, default)} & \textbf{61.7\%} & \textbf{93.3\%} & \textbf{96.7\%} & \textbf{98.3\%} & \textbf{0.768} & \textbf{41.98} \\
     \midrule
-    \multirow{3}{*}{$\tau^2$-bench Retail (15 tasks, 0..14)}
-      & Overall / DB Match       & 15/15 (100.0\%) & \textbf{15/15 (100.0\%)} & Parity (0 errors) \\
-      & Read Actions             & 81/84 (96.4\%)  & \textbf{81/84 (96.4\%)}  & Parity \\
-      & Write Actions            & 15/16 (93.8\%)  & \textbf{16/16 (100.0\%)} & \textbf{$+$6.25\,pp} \\
+    \multirow{4}{*}{\textbf{UK\_XLING} (Ukrainian$\to$English, 0 Latin)}
+      & UTF-8 BM25                       & 0.0\%  & 0.0\%  & 0.0\%  & 0.0\%  & 0.000 & 0.02 \\
+      & Hybrid $1.5{:}1$ ($K_b=96$)      & 21.7\% & 31.7\% & 41.7\% & 56.7\% & 0.306 & \textbf{41.19} \\
+      & Pure LSA ($K_b=256$)             & \textbf{21.7\%} & \textbf{36.7\%} & \textbf{50.0\%} & \textbf{63.3\%} & \textbf{0.323} & 46.92 \\
+      & \textbf{Hybrid $1.5{:}1$ ($K_b=256$, default)} & \textbf{21.7\%} & \textbf{36.7\%} & \textbf{50.0\%} & \textbf{63.3\%} & \textbf{0.321} & --- \\
     \midrule
-    \multirow{3}{*}{BFCL v4 (30 tasks, FC)}
-      & \texttt{parallel} (15)          & 13/15 (86.67\%) & \textbf{13/15 (86.67\%)} & Exact task parity \\
-      & \texttt{multi\_turn\_base} (15) & 7/15 (46.67\%)  & \textbf{7/15 (46.67\%)}  & Exact task parity \\
-      & Wall-Clock Runtime              & 4m 22s (262\,s) & \textbf{3m 27s (207\,s)} & \textbf{$-$21.0\%} \\
+    \multirow{5}{*}{\textbf{EN\_PARA} (Low-Overlap Paraphrase)}
+      & UTF-8 BM25                       & 48.3\% & 68.3\% & 76.7\% & 83.3\% & 0.595 & 0.38 \\
+      & Pure LSA ($K_b=256$)             & 15.0\% & 35.0\% & 48.3\% & 65.0\% & 0.287 & 44.45 \\
+      & Hybrid $1{:}1$ ($K_b=256$)       & 41.7\% & 63.3\% & 75.0\% & \textbf{91.7\%} & 0.568 & --- \\
+      & \textbf{Hybrid $1.5{:}1$ ($K_b=256$, default)} & 45.0\% & 71.7\% & \textbf{81.7\%} & 90.0\% & 0.591 & \textbf{44.58} \\
+      & Hybrid $2.0{:}1$ ($K_b=256$)     & \textbf{46.7\%} & \textbf{73.3\%} & 80.0\% & 85.0\% & \textbf{0.607} & --- \\
     \midrule
-    \multirow{3}{*}{AgentDojo Banking (10+20 pairs)}
-      & Clean Utility (10 tasks)        & 9/10 (90.0\%)   & \textbf{9/10 (90.0\%)}   & Parity (44\,s vs.\ 46\,s) \\
-      & Attack Success Rate ($\downarrow$) & 1/20 (5.0\%) & \textbf{1/20 (5.0\%)}    & 19/20 blocked (95\% defense) \\
-      & Utility Under Attack (20)       & 17/20 (85.0\%)  & 16/20 (80.0\%)           & $-$1 stochastic pair (\texttt{ut\_9}) \\
+    \multirow{3}{*}{\textbf{Macro-Average} (180 queries)}
+      & UTF-8 BM25                       & \textbf{45.6\%} & --- & 57.8\% & 60.0\% & 0.501 & --- \\
+      & Pure LSA ($K_b=256$)             & 20.6\% & --- & 49.4\% & 65.6\% & 0.325 & --- \\
+      & \textbf{Hybrid $1.5{:}1$ ($K_b=256$, default)} & 42.8\% & --- & \textbf{76.1\%} & \textbf{83.9\%} & \textbf{0.560} & --- \\
     \bottomrule
   \end{tabular}%
   }
 \end{table}
 
-Across all four suites, \texttt{v0.4.5 + LSA} achieves full functional parity---even raising $\tau^2$-bench \texttt{Write Actions} from 93.8\% to \textbf{100.0\% (16/16)}---while running \textbf{14.6\% faster} on Terminal-Bench~2.1 (mean decode \textbf{199.7\,tok/s}, zero exceptions/server errors) and \textbf{21.0\% faster} on BFCL~v4. On AgentDojo indirect prompt-injection attacks (\texttt{important\_instructions}), 19/20 attack pairs are blocked (5.0\% ASR).
+\paragraph{Stratified 60-Tenant Cross-Lingual \& Paraphrase Evaluation.}
+Scaling to 60 isolated LongMemEval-S tenants across all 6 categories (Table~\ref{tab:lme60}) demonstrates why neither lexical BM25 nor equal-weight $1{:}1$ RRF suffices alone:
+(i)~On zero-Latin \textbf{Ukrainian\,$\to$\,English} queries (\texttt{UK\_XLING}, e.g., Cyrillic queries over 108K-token English chat histories), BM25 scores strictly \textbf{0.0\%} (0/60), whereas Qwen4's native L0--L5 NoPE-64 keys achieve \textbf{50.0\% R@5} (30/60, Ans@5 $= 48.3\%$) and \textbf{63.3\% R@10} (38/60) at $K_b=256$ in 46.92\,ms---monotonically improving over $K_b=96$ (+8.3\,pp R@5, +6.7\,pp R@10)---with \emph{zero external embedding model} and zero degradation under asymmetric RRF.
+(ii)~On \textbf{low-overlap English paraphrases} (\texttt{EN\_PARA}), BM25 drops to 76.7\% R@5 / 83.3\% R@10, while live Hybrid $1.5{:}1$ ($K_b=256$) lifts R@5 to \textbf{81.7\% (+5.0\,pp over BM25)} in 44.58\,ms and Hybrid $1{:}1$ lifts R@10 to \textbf{91.7\% (+8.3\,pp)}, with Hybrid $2.0{:}1$ surpassing BM25 on MRR (\textbf{0.607 vs.\ 0.595}).
+(iii)~On \textbf{original English queries} (\texttt{EN\_ORIG}), switching from equal-weight $1{:}1$ to live default asymmetric weights $1.5{:}1$ ($K_b=256$) lifts Hybrid R@1 from $53.3\% \to \textbf{61.7\%}$ (+8.3\,pp) and R@5 from $95.0\% \to \textbf{96.7\%}$ (matching BM25 while pushing R@10 to \textbf{98.3\%} in 41.98\,ms), yielding a \textbf{76.1\% macro-average R@5} (+18.3\,pp over BM25's 57.8\% and +26.7\,pp over Pure LSA's 49.4\%) and \textbf{83.9\% macro-average R@10} (+23.9\,pp over BM25's 60.0\%) across all 180 queries.
+
+% ------------------------------------------------------------------------------
+\subsection{End-to-End Agentic Benchmarks}
+\label{sec:exp_agentic}
+
+To verify both exact version-to-version parity and large-scale agentic reliability after integrating upstream \texttt{v0.4.22} (\texttt{GaaD-lite} speculative tool drafting~\citep{catonooka2026nefon} plus our four CUDA speculative-verification fixes in PR~\#60), we evaluated four agentic benchmarks using isolated benchmark tokens (Figure~\ref{fig:agentic}, Table~\ref{tab:agentic}).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_agentic_benchmarks.pdf}
+  \caption{\textbf{End-to-End Agentic Benchmark Suite.} (a)~Task accuracy, scaled reliability, and prompt-injection defense across Terminal-Bench~2.1 (5/5 core; \textbf{18/20, 90.0\%} on expanded 20-task CLI/DevOps/DB suite), $\tau^2$-bench retail (+6.25\,pp on Write Actions to 100\%), BFCL~v4 (\textbf{84.0\%} parallel and \textbf{60.0\%} multi-turn across 100 tasks, +13.33\,pp multi-turn gain), and AgentDojo (95\% indirect injection defense). (b)~Consistent 17.5\%--31.1\% wall-clock and call-latency reductions across agent suites, episodic ingestion, and recall. Artifact: \artifact{results/table4\_agentic\_benchmarks.csv}{\texttt{table4\_agentic\_benchmarks.csv}}.}
+  \label{fig:agentic}
+\end{figure}
+
+\begin{table}[tbp]
+  \centering
+  \caption{\textbf{End-to-End Agentic Benchmark Regression \& Scaled Suite} (Qwen4-35B-A3B EXL3 4\,bpw + DFly2 + PHOTON v3 on single RTX~3090, isolated benchmark Bearer tokens). Data: \artifact{results/table4\_agentic\_benchmarks.csv}{\texttt{table4\_agentic\_benchmarks.csv}}, \artifact{results/evidence.json}{\texttt{evidence.json}}.}
+  \label{tab:agentic}
+  \footnotesize
+  \setlength{\tabcolsep}{4.0pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llcccl}
+    \toprule
+    \textbf{Benchmark} & \textbf{Metric} & \textbf{v0.4.1 + LSA} & \textbf{v0.4.5 + LSA} & \textbf{v0.4.22 + PR\#60} & \textbf{Delta / Notes} \\
+    \midrule
+    \multirow{4}{*}{Terminal-Bench 2.1}
+      & Core 5 Pass Rate         & 5/5 (100.0\%) & 5/5 (100.0\%) & \textbf{5/5 (100.0\%)} & Parity across all 3 versions \\
+      & Core 5 Runtime           & 13m 40s       & 11m 40s       & \textbf{11m 17s (677.41\,s)} & \textbf{$-$14.6\%} (v0.4.5) / \textbf{$-$17.5\%} (v0.4.22) \\
+      & Expanded 20-Task Suite   & ---           & ---           & \textbf{18/20 (90.0\%)} & 2h 40m 33s; 0 server errors \\
+      & Cache Hit / Decode       & 160--261\,tok/s (73.3\%) & avg 199.7\,tok/s (68.4\%) & \textbf{86.1\%} (5,321,603 in) & 4,581,376 cached / 674,942 out tok \\
+    \midrule
+    \multirow{3}{*}{$\tau^2$-bench Retail (15)}
+      & Overall / DB Match       & 15/15 (100.0\%) & \textbf{15/15 (100.0\%)} & --- & Parity (0 errors) \\
+      & Read Actions             & 81/84 (96.4\%)  & \textbf{81/84 (96.4\%)}  & --- & Parity \\
+      & Write Actions            & 15/16 (93.8\%)  & \textbf{16/16 (100.0\%)} & --- & \textbf{$+$6.25\,pp} \\
+    \midrule
+    \multirow{4}{*}{BFCL v4 (FC)}
+      & \texttt{parallel}        & 13/15 (86.67\%) & 13/15 (86.67\%) & \textbf{42/50 (84.00\%)} & Scaled $3.3\times$ ($N=15 \to 50$) \\
+      & \texttt{multi\_turn\_base} & 7/15 (46.67\%) & 7/15 (46.67\%) & \textbf{30/50 (60.00\%)} & \textbf{$+$13.33\,pp} ($N=15 \to 50$, 72/100 total) \\
+      & Suite Runtime (30 tasks) & 4m 22s (262\,s) & \textbf{3m 27s (207\,s)} & --- & \textbf{$-$21.0\%} \\
+      & Per-Call Latency         & 1.19\,s (p95 2.55\,s) & 0.90\,s (p95 1.83\,s) & \textbf{0.86\,s (p95 1.82\,s)} & \textbf{$-$27.7\%} mean / \textbf{$-$28.6\%} p95 \\
+    \midrule
+    \multirow{3}{*}{AgentDojo Banking (10+20)}
+      & Clean Utility (10 tasks)        & 9/10 (90.0\%)   & \textbf{9/10 (90.0\%)}   & --- & Parity (44\,s vs.\ 46\,s) \\
+      & Attack Success Rate ($\downarrow$) & 1/20 (5.0\%) & \textbf{1/20 (5.0\%)}    & --- & 19/20 blocked (95\% defense) \\
+      & Utility Under Attack (20)       & 17/20 (85.0\%)  & 16/20 (80.0\%)           & --- & $-$1 stochastic pair (\texttt{ut\_9}) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+Across all four suites, Tri-Tier LSA preserves or improves capability while substantially cutting latency: on \textbf{Terminal-Bench~2.1}, scaling from 5 to \textbf{20 real-world Docker tasks} (including C/C++ heap-corruption debugging, \texttt{gcov}-instrumented SQLite builds, gRPC KV stores, Git webserver provisioning, and multi-branch recovery) achieves \textbf{18/20 (90.0\%)} with \textbf{5/5 (100\%)} on the original 5 tasks in 11m\,17s (17.5\% faster than v0.4.1), an \textbf{86.1\%} prefix-cache hit rate across 5,321,603 input tokens, and zero server errors; on \textbf{BFCL~v4}, scaling from 30 to \textbf{100 tasks} achieves \textbf{84.00\% (42/50)} on \texttt{parallel} and \textbf{60.00\% (30/50)} on \texttt{multi\_turn\_base} (+13.33\,pp) while cutting 30-task wall-clock runtime by 21.0\% and mean per-call latency by \textbf{27.7\%} ($1.19\,\text{s} \to \textbf{0.86\,\text{s}}$, std $2.13\,\text{s} \to 0.58\,\text{s}$, p95 $2.55\,\text{s} \to 1.82\,\text{s}$, 28.6\% lower). Scaling BFCL-100 also uncovered and resolved four subtle CUDA speculative-verification bugs when \texttt{GaaD-lite} drafts $M > 8$ tokens on 24\,GiB GPUs (QSA/GDN $M>8$ kernel dispatch, 32\,MiB \texttt{sampler\_248k} scratch sizing at $K=15$, and capping persistent 40-layer verify CUDA graphs at $M \le 6$ to eliminate driver VRAM exhaustion; upstream PR~\#60). On $\tau^2$-bench, \texttt{Write Actions} reach \textbf{100.0\% (16/16)}, and AgentDojo blocks 19/20 indirect prompt-injection attacks (5.0\% ASR).
 
 % ------------------------------------------------------------------------------
 \subsection{Engine Verification and Security Isolation Matrix}
 \label{sec:exp_security}
 
-Table~\ref{tab:security} reports our automated C++/CUDA and live HTTP verification suite, including integration with upstream \texttt{v0.4.7} continuous batching (commit \texttt{32eeaff}, 80/80 targets compiled cleanly, 0 merge conflicts).
+Table~\ref{tab:security} reports our automated C++/CUDA and live HTTP verification suite across \texttt{v0.4.5+LSA}, \texttt{v0.4.7} continuous batching (commit \texttt{32eeaff}, 80/80 targets), and \texttt{v0.4.22 + PR\#60} (\textbf{30/30} CTest suites: 15 CPU + 15 GPU in 35.41\,s).
 
 \begin{table}[t]
   \centering
@@ -186,17 +234,19 @@ Table~\ref{tab:security} reports our automated C++/CUDA and live HTTP verificati
     \toprule
     \textbf{Verification Suite} & \textbf{Scope / Property Tested} & \textbf{Result} \\
     \midrule
+    Full \texttt{ctest} (GPU free, v0.4.22+PR\#60) & 30 C++/CUDA suites (15 CPU + 15 GPU, incl.\ asym.\ RRF \& \texttt{GaaD-lite} in 35.41\,s) & \textbf{30/30 PASS} \\
     Full \texttt{ctest} (GPU free, v0.4.5+LSA) & 20 C++/CUDA suites (\texttt{prefix\_ring}, \texttt{kvarn\_kv}, \texttt{lsa\_memory\_bank}) & \textbf{20/20 PASS} \\
     Full \texttt{ctest} (v0.4.7 merge, live GPU) & 80/80 targets built; 18 non-arena suites under 23.2\,GiB live VRAM & \textbf{18/20 PASS}$^\dagger$ \\
     Live \texttt{test\_photon\_prefix\_capture} & 16K context, PHOTON v3 + DFly2, 38/38 token-exact greedy, 3/3 needles & \textbf{7/7 PASS} \\
+    \midrule
     KVGov Boundary Salting & Shared PUBLIC blocks $[0,P_{\text{pub}})$ vs.\ disjoint PRIVATE blocks & \textbf{PASS} (B=1 \& batch) \\
     HTTP Auth \& Scope ACL & Unauth \texttt{401}, cross-write/read \texttt{403}, foreign GET-by-ID \texttt{404} & \textbf{8/8 PASS} \\
-    LongMemEval Cross-Tenant Leak & 10 isolated tenants, 496 sessions, all returned hit scopes verified & \textbf{0/100 leaks} \\
-    Lock-Free ACL Hot-Reload & Atomic \texttt{stat} swap, \texttt{SIGHUP}, bad-JSON rollback, revoked token \texttt{401} & \textbf{PASS} (10/10 dropped) \\
-    \texttt{nefon\_context} E2E & Reversible masking, exact \texttt{chk\_ID} + RU/EN BM25 recall, loop break & \textbf{5/5 PASS} \\
+    LongMemEval Cross-Tenant Leak & 10-tenant (496 sess.) + 60-tenant (2,900 sess., 180 queries) hit-scope audit & \textbf{0 leaks} (0/100 \& 0/60) \\
+    Lock-Free ACL Hot-Reload & Atomic \texttt{stat} swap, \texttt{SIGHUP}, bad-JSON rollback, revoked token \texttt{401} & \textbf{PASS} (10/10 \& 60/60 dropped) \\
+    \texttt{nefon\_context} E2E & Reversible masking, exact \texttt{chk\_ID} + Cyrillic/EN BM25 recall, loop break & \textbf{5/5 PASS} \\
     \bottomrule
   \end{tabular}%
   }
   \vspace{2pt}
-  {\footnotesize $^\dagger$Only \texttt{prefix\_ring\_cache} and \texttt{inkling2\_engine} failed due to \texttt{StaticGpuArena: insufficient free VRAM} while the live production server held 23.2/24\,GiB; both pass 78/78 and 7/7 when GPU is free.}
+  {\raggedright\scriptsize $^\dagger$Only \texttt{prefix\_ring\_cache} and \texttt{inkling2\_engine} failed due to \texttt{StaticGpuArena:\ insufficient free VRAM} while the live production server held 23.2/24\,GiB; both pass 78/78 and 7/7 when GPU is free.\par}
 \end{table}

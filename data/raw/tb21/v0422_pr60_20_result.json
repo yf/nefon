@@ -1,0 +1,67 @@
+{
+    "schema_version": 1,
+    "id": "67be4903-b908-492f-964f-5f475a242c71",
+    "started_at": "2026-12-17T23:08:47.763115",
+    "updated_at": "2026-12-18T01:49:20.788617",
+    "finished_at": "2026-12-18T01:49:20.788617",
+    "n_total_trials": 20,
+    "stats": {
+        "n_completed_trials": 20,
+        "n_errored_trials": 3,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "terminus-2__qwen4-35b-a3b__tasks": {
+                "n_trials": 20,
+                "n_errors": 3,
+                "metrics": [
+                    {
+                        "mean": 0.9
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "cancel-async-tasks__tMgMH2J",
+                            "configure-git-webserver__yYPGbbU",
+                            "custom-memory-heap-crash__Zn8GzMY",
+                            "fix-code-vulnerability__mrRRVFQ",
+                            "fix-git__Vvmo2jC",
+                            "git-leak-recovery__sbZvwC3",
+                            "git-multibranch__YmaNhKf",
+                            "kv-store-grpc__VZ7Ynpm",
+                            "large-scale-text-editing__6Ugjh2h",
+                            "log-summary-date-ranges__gRhaHJG",
+                            "multi-source-data-merger__d4Wcaeu",
+                            "nginx-request-logging__qUPebpT",
+                            "openssl-selfsigned-cert__LCuoyXX",
+                            "password-recovery__4SHsBy7",
+                            "polyglot-c-py__iQoyHvw",
+                            "regex-log__DF2enzF",
+                            "sqlite-db-truncate__QxdWrdV",
+                            "sqlite-with-gcov__JnJ6roW"
+                        ],
+                        "0.0": [
+                            "db-wal-recovery__h2x8Lmc",
+                            "sanitize-git-repo__GyLHDC9"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "AgentTimeoutError": [
+                        "cancel-async-tasks__tMgMH2J",
+                        "sanitize-git-repo__GyLHDC9",
+                        "sqlite-with-gcov__JnJ6roW"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 5321603,
+        "n_cache_tokens": 4581376,
+        "n_output_tokens": 674942,
+        "cost_usd": null
+    }
+}

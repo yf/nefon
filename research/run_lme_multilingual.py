@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Stratified 60-Tenant LongMemEval-S Evaluation (Standard EN, Cross-Lingual RU->EN, Paraphrase EN)
+Stratified 60-Tenant LongMemEval-S Evaluation (Standard EN, Cross-Lingual UK->EN / Cyrillic->EN, Paraphrase EN)
 with top_buckets ablation (96 vs 256), per-category breakdown across all 6 LongMemEval-S categories,
 and offline asymmetric RRF weight sweep.
 
@@ -224,10 +224,12 @@ def main() -> int:
 
         # 2. Evaluate all 3 query conditions x 2 top_buckets x 3 modes
         # Also save top-50 lsa & bm25 session_ids for exact offline asymmetric RRF sweep!
+        xling_key = "uk_xling" if "uk_xling" in qset[0] else "ru_xling"
+        conds = ["en_orig", xling_key, "en_para"]
         cross_tenant_leaks = 0
         raw_lists: dict[str, dict[str, dict[str, list[str]]]] = {}
 
-        for cond in ["en_orig", "ru_xling", "en_para"]:
+        for cond in conds:
             results_out["eval"][cond] = {}
             print(f"================ CONDITION: {cond} ================", flush=True)
             for tb in [96, 256]:
@@ -303,7 +305,7 @@ def main() -> int:
         for w_bm25, w_lsa in [(1.0, 1.0), (1.5, 1.0), (2.0, 1.0), (0.5, 1.0)]:
             w_key = f"bm25_{w_bm25}_lsa_{w_lsa}"
             results_out["rrf_weight_sweep"][w_key] = {}
-            for cond in ["en_orig", "ru_xling", "en_para"]:
+            for cond in conds:
                 r1 = r3 = r5 = r10 = 0
                 mrr_sum = 0.0
                 for inst in instances:
@@ -332,12 +334,12 @@ def main() -> int:
                     "mrr": round(mrr_sum / n, 4),
                 }
             eo = results_out["rrf_weight_sweep"][w_key]["en_orig"]
-            rx = results_out["rrf_weight_sweep"][w_key]["ru_xling"]
+            rx = results_out["rrf_weight_sweep"][w_key][xling_key]
             ep = results_out["rrf_weight_sweep"][w_key]["en_para"]
             print(
                 f"  w=({w_bm25:.1f} BM25 : {w_lsa:.1f} LSA) | "
                 f"EN_ORIG R@1={eo['r1_pct']:5.1f}% R@5={eo['r5_pct']:5.1f}% MRR={eo['mrr']:.3f} | "
-                f"RU_XLING R@5={rx['r5_pct']:5.1f}% R@10={rx['r10_pct']:5.1f}% | "
+                f"{xling_key.upper()} R@5={rx['r5_pct']:5.1f}% R@10={rx['r10_pct']:5.1f}% | "
                 f"EN_PARA R@1={ep['r1_pct']:5.1f}% R@5={ep['r5_pct']:5.1f}% MRR={ep['mrr']:.3f}",
                 flush=True,
             )

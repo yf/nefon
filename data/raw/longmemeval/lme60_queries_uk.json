@@ -1,0 +1,764 @@
+[
+  {
+    "question_id": "e47becba",
+    "question_type": "single-session-user",
+    "en_orig": "What degree did I graduate with?",
+    "uk_xling": "Яку академічну спеціальність я здобув після закінчення університету?",
+    "en_para": "Which university diploma field did I earn upon finishing college?",
+    "answer": "Business Administration",
+    "answer_session_ids": [
+      "answer_280352e9"
+    ],
+    "num_sessions": 53
+  },
+  {
+    "question_id": "118b2229",
+    "question_type": "single-session-user",
+    "en_orig": "How long is my daily commute to work?",
+    "uk_xling": "Скільки часу в мене займає щоденна дорога на роботу?",
+    "en_para": "What is the duration of my weekday trip getting to the office?",
+    "answer": "45 minutes each way",
+    "answer_session_ids": [
+      "answer_40a90d51"
+    ],
+    "num_sessions": 45
+  },
+  {
+    "question_id": "51a45a95",
+    "question_type": "single-session-user",
+    "en_orig": "Where did I redeem a $5 coupon on coffee creamer?",
+    "uk_xling": "У якому магазині я використав купон на п'ять доларів знижки на вершки до кави?",
+    "en_para": "Which retailer accepted my five-dollar voucher for a dairy espresso additive?",
+    "answer": "Target",
+    "answer_session_ids": [
+      "answer_d61669c7"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "58bf7951",
+    "question_type": "single-session-user",
+    "en_orig": "What play did I attend at the local community theater?",
+    "uk_xling": "Яку театральну виставу я відвідав у місцевому театрі?",
+    "en_para": "Which stage drama performance did I go see at the neighborhood playhouse?",
+    "answer": "The Glass Menagerie",
+    "answer_session_ids": [
+      "answer_355c48bb"
+    ],
+    "num_sessions": 57
+  },
+  {
+    "question_id": "1e043500",
+    "question_type": "single-session-user",
+    "en_orig": "What is the name of the playlist I created on Spotify?",
+    "uk_xling": "Як називається музична добірка, яку я створив у стримінговому сервісі?",
+    "en_para": "What title did I give the custom song collection assembled on my streaming audio app?",
+    "answer": "Summer Vibes",
+    "answer_session_ids": [
+      "answer_3e012175"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "c5e8278d",
+    "question_type": "single-session-user",
+    "en_orig": "What was my last name before I changed it?",
+    "uk_xling": "Яке прізвище я мав до того, як його змінив?",
+    "en_para": "What family surname did I carry prior to legally altering it?",
+    "answer": "Johnson",
+    "answer_session_ids": [
+      "answer_f6168136"
+    ],
+    "num_sessions": 44
+  },
+  {
+    "question_id": "6ade9755",
+    "question_type": "single-session-user",
+    "en_orig": "Where do I take yoga classes?",
+    "uk_xling": "У якій студії я відвідую заняття з йоги?",
+    "en_para": "At which wellness studio do I attend stretching and mindfulness sessions?",
+    "answer": "Serenity Yoga",
+    "answer_session_ids": [
+      "answer_9398da02"
+    ],
+    "num_sessions": 51
+  },
+  {
+    "question_id": "6f9b354f",
+    "question_type": "single-session-user",
+    "en_orig": "What color did I repaint my bedroom walls?",
+    "uk_xling": "У який колір я перефарбував стіни у своїй спальні?",
+    "en_para": "Which hue did I choose when redoing the interior paint of my sleeping quarters?",
+    "answer": "a lighter shade of gray",
+    "answer_session_ids": [
+      "answer_feb5200f"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "58ef2f1c",
+    "question_type": "single-session-user",
+    "en_orig": "When did I volunteer at the local animal shelter's fundraising dinner?",
+    "uk_xling": "На яку дату припала благодійна вечеря притулку для тварин, де я допомагав волонтером?",
+    "en_para": "On what date did I help out at the charity banquet supporting rescued pets?",
+    "answer": "February 14th",
+    "answer_session_ids": [
+      "answer_59547700"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "f8c5f88b",
+    "question_type": "single-session-user",
+    "en_orig": "Where did I buy my new tennis racket from?",
+    "uk_xling": "У якому магазині я придбав свою нову тенісну ракетку?",
+    "en_para": "Which shop sold me my recently purchased court paddle gear?",
+    "answer": "the sports store downtown",
+    "answer_session_ids": [
+      "answer_c3567066"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "0a995998",
+    "question_type": "multi-session",
+    "en_orig": "How many items of clothing do I need to pick up or return from a store?",
+    "uk_xling": "Скільки речей одягу мені потрібно забрати з магазину або повернути назад?",
+    "en_para": "How many garments do I have left to collect or hand back at a retail outlet?",
+    "answer": "3",
+    "answer_session_ids": [
+      "answer_afa9873b_2",
+      "answer_afa9873b_3",
+      "answer_afa9873b_1"
+    ],
+    "num_sessions": 44
+  },
+  {
+    "question_id": "6d550036",
+    "question_type": "multi-session",
+    "en_orig": "How many projects have I led or am currently leading?",
+    "uk_xling": "Скількома проєктами я керував раніше або керую зараз?",
+    "en_para": "What is the total count of initiatives I have directed or am presently heading?",
+    "answer": "2",
+    "answer_session_ids": [
+      "answer_ec904b3c_1",
+      "answer_ec904b3c_4",
+      "answer_ec904b3c_3",
+      "answer_ec904b3c_2"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "gpt4_59c863d7",
+    "question_type": "multi-session",
+    "en_orig": "How many model kits have I worked on or bought?",
+    "uk_xling": "Скільки збірних моделей я складав або купив?",
+    "en_para": "How many scale miniature assembly sets have I built or purchased?",
+    "answer": "I have worked on or bought five model kits. The scales of the models are: Revell F-15 Eagle (scale not mentioned), Tamiya 1/48 scale Spitfire Mk.V, 1/16 scale German Tiger I tank, 1/72 scale B-29 bomber, and 1/24 scale '69 Camaro.",
+    "answer_session_ids": [
+      "answer_593bdffd_4",
+      "answer_593bdffd_1",
+      "answer_593bdffd_3",
+      "answer_593bdffd_2"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "b5ef892d",
+    "question_type": "multi-session",
+    "en_orig": "How many days did I spend on camping trips in the United States this year?",
+    "uk_xling": "Скільки днів цього року я провів у походах із наметами Сполученими Штатами?",
+    "en_para": "What total number of days did I spend sleeping outdoors in tents across America during the current year?",
+    "answer": "8 days.",
+    "answer_session_ids": [
+      "answer_a8b4290f_3",
+      "answer_a8b4290f_1",
+      "answer_a8b4290f_2"
+    ],
+    "num_sessions": 52
+  },
+  {
+    "question_id": "e831120c",
+    "question_type": "multi-session",
+    "en_orig": "How many weeks did it take me to watch all the Marvel Cinematic Universe movies and the main Star Wars films?",
+    "uk_xling": "Скільки тижнів мені знадобилося, щоб переглянути всі фільми кіновсесвіту Марвел та основні частини Зоряних війн?",
+    "en_para": "How many seven-day periods did it require for me to finish watching the entire superhero cinematic saga and the main space opera trilogy films?",
+    "answer": "3.5 weeks",
+    "answer_session_ids": [
+      "answer_86c505e7_1",
+      "answer_86c505e7_2"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "3a704032",
+    "question_type": "multi-session",
+    "en_orig": "How many plants did I acquire in the last month?",
+    "uk_xling": "Скільки кімнатних рослин я придбав за останній місяць?",
+    "en_para": "How many new potted botanical specimens did I bring home over the past four weeks?",
+    "answer": "3",
+    "answer_session_ids": [
+      "answer_c2204106_2",
+      "answer_c2204106_3",
+      "answer_c2204106_1"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "gpt4_d84a3211",
+    "question_type": "multi-session",
+    "en_orig": "How much total money have I spent on bike-related expenses since the start of the year?",
+    "uk_xling": "Яку загальну суму я витратив на все, пов'язане з велосипедом, від початку року?",
+    "en_para": "What is my cumulative expenditure on cycling equipment, repairs, and accessories since January?",
+    "answer": "$185",
+    "answer_session_ids": [
+      "answer_2880eb6c_2",
+      "answer_2880eb6c_4",
+      "answer_2880eb6c_1",
+      "answer_2880eb6c_3"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "aae3761f",
+    "question_type": "multi-session",
+    "en_orig": "How many hours in total did I spend driving to my three road trip destinations combined?",
+    "uk_xling": "Скільки годин загалом я провів за кермом дорогою до трьох пунктів призначення моїх автоподорожей?",
+    "en_para": "What combined driving duration in hours did I log heading toward my three highway getaway stops?",
+    "answer": "15 hours for getting to the three destinations (or 30 hours for the round trip)",
+    "answer_session_ids": [
+      "answer_526354c8_1",
+      "answer_526354c8_3",
+      "answer_526354c8_2"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "gpt4_f2262a51",
+    "question_type": "multi-session",
+    "en_orig": "How many different doctors did I visit?",
+    "uk_xling": "Скількох різних лікарів я відвідав?",
+    "en_para": "How many distinct medical specialists or physicians have I consulted?",
+    "answer": "I visited three different doctors: a primary care physician, an ENT specialist, and a dermatologist.",
+    "answer_session_ids": [
+      "answer_55a6940c_3",
+      "answer_55a6940c_1",
+      "answer_55a6940c_2"
+    ],
+    "num_sessions": 45
+  },
+  {
+    "question_id": "dd2973ad",
+    "question_type": "multi-session",
+    "en_orig": "What time did I go to bed on the day before I had a doctor's appointment?",
+    "uk_xling": "О котрій годині я ліг спати напередодні візиту до лікаря?",
+    "en_para": "At what hour did I turn in for sleep the evening preceding my clinical checkup?",
+    "answer": "2 AM",
+    "answer_session_ids": [
+      "answer_f9de4602_2",
+      "answer_f9de4602_1"
+    ],
+    "num_sessions": 49
+  },
+  {
+    "question_id": "8a2466db",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you recommend some resources where I can learn more about video editing?",
+    "uk_xling": "Чи можеш порадити матеріали, за якими я зможу краще опанувати відеомонтаж?",
+    "en_para": "Could you point me toward learning guides for improving my film cutting and post-production skills?",
+    "answer": "The user would prefer responses that suggest resources specifically tailored to Adobe Premiere Pro, especially those that delve into its advanced settings. They might not prefer general video editing resources or resources related to other video editing software.",
+    "answer_session_ids": [
+      "answer_edb03329"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "06878be2",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you suggest some accessories that would complement my current photography setup?",
+    "uk_xling": "Які аксесуари ти б порекомендував на додачу до мого теперішнього фотообладнання?",
+    "en_para": "What add-on gear would pair nicely with the camera kit I presently own?",
+    "answer": "The user would prefer suggestions of Sony-compatible accessories or high-quality photography gear that can enhance their photography experience. They may not prefer suggestions of other brands' equipment or low-quality gear.",
+    "answer_session_ids": [
+      "answer_555dfb94"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "75832dbd",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you recommend some recent publications or conferences that I might find interesting?",
+    "uk_xling": "Чи можеш порекомендувати свіжі наукові публікації або конференції, які могли б мене зацікавити?",
+    "en_para": "Could you propose recent scholarly articles or academic symposia aligned with my interests?",
+    "answer": "The user would prefer suggestions related to recent research papers, articles, or conferences that focus on artificial intelligence in healthcare, particularly those that involve deep learning for medical image analysis. They would not be interested in general AI topics or those unrelated to healthcare.",
+    "answer_session_ids": [
+      "answer_d87a6ef8"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "0edc2aef",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you suggest a hotel for my upcoming trip to Miami?",
+    "uk_xling": "Порадь, будь ласка, готель для моєї майбутньої поїздки до Маямі.",
+    "en_para": "Could you pick out lodging accommodations for my forthcoming South Florida coastal getaway?",
+    "answer": "The user would prefer suggestions of hotels in Miami that offer great views, possibly of the ocean or the city skyline, and have unique features such as a rooftop pool or a hot tub on the balcony. They may not prefer suggestions of basic or budget hotels without these features.",
+    "answer_session_ids": [
+      "answer_d586e9cd"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "35a27287",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you recommend some interesting cultural events happening around me this weekend?",
+    "uk_xling": "Які цікаві культурні заходи поблизу цими вихідними ти міг би порадити?",
+    "en_para": "Can you highlight worthwhile arts exhibitions or live performances nearby over Saturday and Sunday?",
+    "answer": "The user would prefer responses that suggest cultural events where they can practice their language skills, particularly Spanish and French. They would also appreciate if the event has a focus on language learning resources. They would not prefer events that do not provide opportunities for language practice or cultural exchange.",
+    "answer_session_ids": [
+      "answer_9b182436"
+    ],
+    "num_sessions": 51
+  },
+  {
+    "question_id": "32260d93",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you recommend a show or movie for me to watch tonight?",
+    "uk_xling": "Порадь якийсь серіал або фільм, який можна подивитися сьогодні ввечері.",
+    "en_para": "Could you pick an entertaining television series or feature film for my evening viewing?",
+    "answer": "The user would prefer recommendations for stand-up comedy specials on Netflix, especially those that are known for their storytelling. They may not prefer recommendations for other genres or platforms.",
+    "answer_session_ids": [
+      "answer_0250ae1c"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "195a1a1b",
+    "question_type": "single-session-preference",
+    "en_orig": "Can you suggest some activities that I can do in the evening?",
+    "uk_xling": "Які заняття ти можеш запропонувати мені на вечірній час?",
+    "en_para": "What pastimes or hobbies would you propose for winding down after sunset?",
+    "answer": "The user would prefer suggestions that involve relaxing activities that can be done in the evening, preferably before 9:30 pm. They would not prefer suggestions that involve using their phone or watching TV, as these activities have been affecting their sleep quality.",
+    "answer_session_ids": [
+      "answer_6dc4305e"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "afdc33df",
+    "question_type": "single-session-preference",
+    "en_orig": "My kitchen's becoming a bit of a mess again. Any tips for keeping it clean?",
+    "uk_xling": "На кухні знову з'являється безлад. Маєш поради, як підтримувати там чистоту?",
+    "en_para": "My cooking area is getting cluttered once more; what habits help keep counters tidy?",
+    "answer": "The user would prefer responses that acknowledge and build upon their existing efforts to organize their kitchen, such as utilizing their new utensil holder to keep countertops clutter-free. They would also appreciate tips that address their concern for maintaining their granite surface, particularly around the sink area. Preferred responses would provide practical and actionable steps to maintain cleanliness, leveraging the user's current tools and setup. They might not prefer generic or vague suggestions that do not take into account their specific kitchen setup or concerns.",
+    "answer_session_ids": [
+      "answer_8549e5e0"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "caf03d32",
+    "question_type": "single-session-preference",
+    "en_orig": "I've been struggling with my slow cooker recipes. Any advice on getting better results?",
+    "uk_xling": "У мене не надто вдаються страви в мультиварці. Підкажи, як покращити результат?",
+    "en_para": "My low-heat electric pot meals have been turning out underwhelming; how can I elevate their flavor?",
+    "answer": "The user would prefer responses that provide tips and advice specifically tailored to their slow cooker experiences, utilizing their recent success with beef stew and interest in making yogurt in the slow cooker. They might not prefer general slow cooker recipes or advice unrelated to their specific experiences and interests.",
+    "answer_session_ids": [
+      "answer_2fc6aabb"
+    ],
+    "num_sessions": 51
+  },
+  {
+    "question_id": "54026fce",
+    "question_type": "single-session-preference",
+    "en_orig": "I've been thinking about ways to stay connected with my colleagues. Any suggestions?",
+    "uk_xling": "Я міркую, як краще підтримувати зв'язок із колегами. Є ідеї?",
+    "en_para": "I have been considering approaches to stay in regular touch with my workplace teammates; any thoughts?",
+    "answer": "The user would prefer responses that acknowledge their desire for social interaction and collaboration while working remotely, utilizing their previous experiences with company initiatives and team collaborations. They might prefer suggestions of virtual team-building activities, regular check-ins, or joining interest-based groups within the company. The user may not prefer generic suggestions that do not take into account their specific work situation or previous attempts at staying connected with colleagues.",
+    "answer_session_ids": [
+      "answer_f7b22c66"
+    ],
+    "num_sessions": 49
+  },
+  {
+    "question_id": "gpt4_59149c77",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+    "uk_xling": "Скільки днів минуло між моїм візитом до Музею сучасного мистецтва та відвідуванням виставки Стародавніх цивілізацій у Метрополітен-музеї?",
+    "en_para": "How many calendar days separated my trip to the contemporary art gallery and seeing the antiquity showcase at the major metropolitan art institution?",
+    "answer": "7 days. 8 days (including the last day) is also acceptable.",
+    "answer_session_ids": [
+      "answer_d00ba6d0_1",
+      "answer_d00ba6d0_2"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "gpt4_f49edff3",
+    "question_type": "temporal-reasoning",
+    "en_orig": "Which three events happened in the order from first to last: the day I helped my friend prepare the nursery, the day I helped my cousin pick out stuff for her baby shower, and the day I ordered a customized phone case for my friend's birthday?",
+    "uk_xling": "Розташуй у хронологічному порядку від найранішої до найпізнішої три події: день, коли я допомагав другу облаштовувати дитячу кімнату, день вибору подарунків із кузиною до свята майбутньої дитини та день замовлення іменного чохла для телефона на день народження друга.",
+    "en_para": "Order these three occasions chronologically from earliest to latest: assisting a buddy set up a baby room, shopping with my relative for a newborn celebration, and purchasing a personalized handset cover for a pal's anniversary.",
+    "answer": "First, I helped my friend prepare the nursery, then I helped my cousin pick out stuff for her baby shower, and lastly, I ordered a customized phone case for my friend's birthday.",
+    "answer_session_ids": [
+      "answer_3e9fce53_1",
+      "answer_3e9fce53_2",
+      "answer_3e9fce53_3"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "71017276",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many weeks ago did I meet up with my aunt and receive the crystal chandelier?",
+    "uk_xling": "Скільки тижнів тому я зустрічався з тіткою та отримав від неї кришталеву люстру?",
+    "en_para": "How many weeks have elapsed since my gathering with my aunt when she gifted me the glass ceiling light fixture?",
+    "answer": "4",
+    "answer_session_ids": [
+      "answer_0b4a8adc_1"
+    ],
+    "num_sessions": 49
+  },
+  {
+    "question_id": "b46e15ed",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many months have passed since I participated in two charity events in a row, on consecutive days?",
+    "uk_xling": "Скільки місяців минуло відтоді, як я два дні поспіль брав участь у двох благодійних акціях?",
+    "en_para": "How many months have gone by since I took part in back-to-back philanthropic fundraisers on consecutive days?",
+    "answer": "2",
+    "answer_session_ids": [
+      "answer_4bfcc250_4",
+      "answer_4bfcc250_3",
+      "answer_4bfcc250_2",
+      "answer_4bfcc250_1"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "gpt4_fa19884c",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many days passed between the day I started playing along to my favorite songs on my old keyboard and the day I discovered a bluegrass band?",
+    "uk_xling": "Скільки днів минуло між днем, коли я почав підігравати улюбленим пісням на старому синтезаторі, та днем, коли я відкрив для себе блюграс-гурт?",
+    "en_para": "How many days elapsed between starting to jam along to cherished tunes on my vintage electronic piano and stumbling upon an acoustic string ensemble?",
+    "answer": "6 days. 7 days (including the last day) is also acceptable.",
+    "answer_session_ids": [
+      "answer_ff201786_1",
+      "answer_ff201786_2"
+    ],
+    "num_sessions": 46
+  },
+  {
+    "question_id": "0bc8ad92",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many months have passed since I last visited a museum with a friend?",
+    "uk_xling": "Скільки місяців минуло від мого останнього походу до музею разом із другом?",
+    "en_para": "How many months have passed since the last occasion I toured an exhibition hall alongside a companion?",
+    "answer": "5",
+    "answer_session_ids": [
+      "answer_f4ea84fb_3",
+      "answer_f4ea84fb_2",
+      "answer_f4ea84fb_1"
+    ],
+    "num_sessions": 49
+  },
+  {
+    "question_id": "af082822",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many weeks ago did I attend the friends and family sale at Nordstrom?",
+    "uk_xling": "Скільки тижнів тому я побував на закритому розпродажі для друзів і родини в універмазі Нордстром?",
+    "en_para": "How many weeks ago did I shop at the private department store discount promotion?",
+    "answer": "2",
+    "answer_session_ids": [
+      "answer_b51b6115_1"
+    ],
+    "num_sessions": 43
+  },
+  {
+    "question_id": "gpt4_4929293a",
+    "question_type": "temporal-reasoning",
+    "en_orig": "Which event happened first, my cousin's wedding or Michael's engagement party?",
+    "uk_xling": "Яка подія відбулася раніше: весілля моєї двоюрідної сестри чи вечірка з нагоди заручин Майкла?",
+    "en_para": "Which celebration took place earlier: my relative's marriage ceremony or my acquaintance's betrothal gathering?",
+    "answer": "Michael's engagement party",
+    "answer_session_ids": [
+      "answer_add9b012_2",
+      "answer_add9b012_1"
+    ],
+    "num_sessions": 44
+  },
+  {
+    "question_id": "gpt4_b5700ca9",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many days ago did I attend the Maundy Thursday service at the Episcopal Church?",
+    "uk_xling": "Скільки днів тому я відвідав службу Чистого четверга в Єпископальній церкві?",
+    "en_para": "How many days back did I go to the Holy Week evening liturgy at the Anglican parish?",
+    "answer": "4 days.",
+    "answer_session_ids": [
+      "answer_a17423e7_1"
+    ],
+    "num_sessions": 52
+  },
+  {
+    "question_id": "9a707b81",
+    "question_type": "temporal-reasoning",
+    "en_orig": "How many days ago did I attend a baking class at a local culinary school when I made my friend's birthday cake?",
+    "uk_xling": "Скільки днів тому я ходив на майстер-клас із випічки в місцеву кулінарну школу, де спік торт на день народження друга?",
+    "en_para": "How many days have passed since my pastry workshop at a neighborhood cooking academy where I frosted a celebration dessert for a pal?",
+    "answer": "21 days. 22 days (including the last day) is also acceptable.",
+    "answer_session_ids": [
+      "answer_dba89487_2",
+      "answer_dba89487_1"
+    ],
+    "num_sessions": 54
+  },
+  {
+    "question_id": "6a1eabeb",
+    "question_type": "knowledge-update",
+    "en_orig": "What was my personal best time in the charity 5K run?",
+    "uk_xling": "Яким був мій особистий рекорд у благодійному забігу на п'ять кілометрів?",
+    "en_para": "What fastest finishing duration did I clock in the philanthropic five-kilometer road race?",
+    "answer": "25 minutes and 50 seconds (or 25:50)",
+    "answer_session_ids": [
+      "answer_a25d4a91_1",
+      "answer_a25d4a91_2"
+    ],
+    "num_sessions": 40
+  },
+  {
+    "question_id": "6aeb4375",
+    "question_type": "knowledge-update",
+    "en_orig": "How many Korean restaurants have I tried in my city?",
+    "uk_xling": "Скільки корейських ресторанів у своєму місті я вже спробував?",
+    "en_para": "How many dining spots serving Seoul cuisine have I sampled locally?",
+    "answer": "four",
+    "answer_session_ids": [
+      "answer_3f9693b7_1",
+      "answer_3f9693b7_2"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "830ce83f",
+    "question_type": "knowledge-update",
+    "en_orig": "Where did Rachel move to after her recent relocation?",
+    "uk_xling": "Куди переїхала Рейчел під час свого нещодавнього переїзду?",
+    "en_para": "Which destination did my acquaintance relocate to during her latest move?",
+    "answer": "the suburbs",
+    "answer_session_ids": [
+      "answer_0b1a0942_1",
+      "answer_0b1a0942_2"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "852ce960",
+    "question_type": "knowledge-update",
+    "en_orig": "What was the amount I was pre-approved for when I got my mortgage from Wells Fargo?",
+    "uk_xling": "На яку суму мені попередньо схвалили іпотечний кредит у банку Веллс Фарго?",
+    "en_para": "What loan ceiling was pre-authorized when I secured my home financing quote from that major lender?",
+    "answer": "$400,000",
+    "answer_session_ids": [
+      "answer_3a6f1e82_1",
+      "answer_3a6f1e82_2"
+    ],
+    "num_sessions": 39
+  },
+  {
+    "question_id": "945e3d21",
+    "question_type": "knowledge-update",
+    "en_orig": "How often do I attend yoga classes to help with my anxiety?",
+    "uk_xling": "Як часто я ходжу на заняття з йоги, щоб долати тривожність?",
+    "en_para": "With what weekly frequency do I practice mindful stretching to manage stress and nervousness?",
+    "answer": "Three times a week.",
+    "answer_session_ids": [
+      "answer_6a4f8626_1",
+      "answer_6a4f8626_2"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "d7c942c3",
+    "question_type": "knowledge-update",
+    "en_orig": "Is my mom using the same grocery list method as me?",
+    "uk_xling": "Чи користується моя мама таким самим способом ведення списку покупок, як і я?",
+    "en_para": "Does my mother rely on the identical supermarket checklist approach that I follow?",
+    "answer": "Yes.",
+    "answer_session_ids": [
+      "answer_eecb10d9_1",
+      "answer_eecb10d9_2"
+    ],
+    "num_sessions": 49
+  },
+  {
+    "question_id": "71315a70",
+    "question_type": "knowledge-update",
+    "en_orig": "How many hours have I spent on my abstract ocean sculpture?",
+    "uk_xling": "Скільки годин я витратив на роботу над своєю абстрактною скульптурою на морську тему?",
+    "en_para": "How many hours of studio effort have I invested into my non-representational maritime art piece?",
+    "answer": "10-12 hours",
+    "answer_session_ids": [
+      "answer_c44b9df4_1",
+      "answer_c44b9df4_2"
+    ],
+    "num_sessions": 53
+  },
+  {
+    "question_id": "89941a93",
+    "question_type": "knowledge-update",
+    "en_orig": "How many bikes do I currently own?",
+    "uk_xling": "Скільки велосипедів я маю у власності зараз?",
+    "en_para": "What is the current number of two-wheeled cycles in my possession?",
+    "answer": "4",
+    "answer_session_ids": [
+      "answer_e1403127_1",
+      "answer_e1403127_2"
+    ],
+    "num_sessions": 51
+  },
+  {
+    "question_id": "ce6d2d27",
+    "question_type": "knowledge-update",
+    "en_orig": "What day of the week do I take a cocktail-making class?",
+    "uk_xling": "У який день тижня я відвідую курси з приготування коктейлів?",
+    "en_para": "Which weekday is my recurring mixology and bartending workshop scheduled on?",
+    "answer": "Friday",
+    "answer_session_ids": [
+      "answer_73540165_1",
+      "answer_73540165_2"
+    ],
+    "num_sessions": 51
+  },
+  {
+    "question_id": "9ea5eabc",
+    "question_type": "knowledge-update",
+    "en_orig": "Where did I go on my most recent family trip?",
+    "uk_xling": "Куди я їздив у свою останню сімейну подорож?",
+    "en_para": "What destination did my relatives and I visit during our latest vacation together?",
+    "answer": "Paris",
+    "answer_session_ids": [
+      "answer_02e66dec_1",
+      "answer_02e66dec_2"
+    ],
+    "num_sessions": 53
+  },
+  {
+    "question_id": "7161e7e2",
+    "question_type": "single-session-assistant",
+    "en_orig": "I'm checking our previous chat about the shift rotation sheet for GM social media agents. Can you remind me what was the rotation for Admon on a Sunday?",
+    "uk_xling": "Повертаючись до нашої минулої розмови про графік змін для фахівців із соцмереж: нагадай, яка зміна була в Адмона в неділю?",
+    "en_para": "Revisiting our prior discussion regarding the weekly duty roster for social channel coordinators: what Sunday shift window was assigned to that staff member?",
+    "answer": "Admon was assigned to the 8 am - 4 pm (Day Shift) on Sundays.",
+    "answer_session_ids": [
+      "answer_sharegpt_5Lzox6N_0"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "c4f10528",
+    "question_type": "single-session-assistant",
+    "en_orig": "I'm planning to visit Bandung again and I was wondering if you could remind me of the name of that restaurant in Cihampelas Walk that serves a great Nasi Goreng?",
+    "uk_xling": "Я знову збираюся поїхати до Бандунга й хотів би пригадати назву того ресторану в торговому кварталі Чіхампелас, де подають чудовий смажений рис насі-горенг.",
+    "en_para": "Planning a return visit to that West Java city; could you recall the eatery inside the outdoor shopping promenade famed for its Indonesian fried rice?",
+    "answer": "Miss Bee Providore",
+    "answer_session_ids": [
+      "answer_ultrachat_234453"
+    ],
+    "num_sessions": 44
+  },
+  {
+    "question_id": "89527b6b",
+    "question_type": "single-session-assistant",
+    "en_orig": "I'm going back to our previous conversation about the children's book on dinosaurs. Can you remind me what color was the scaly body of the Plesiosaur in the image?",
+    "uk_xling": "Повертаюся до нашої розмови про дитячу книжку про динозаврів. Нагадай, якого кольору було лускате тіло плезіозавра на ілюстрації?",
+    "en_para": "Looking back at our earlier chat covering a juvenile storybook on prehistoric reptiles: what hue was depicted on the aquatic creature's scaled torso?",
+    "answer": "The Plesiosaur had a blue scaly body.",
+    "answer_session_ids": [
+      "answer_sharegpt_YkWn1Ne_0"
+    ],
+    "num_sessions": 45
+  },
+  {
+    "question_id": "e9327a54",
+    "question_type": "single-session-assistant",
+    "en_orig": "I'm planning to revisit Orlando. I was wondering if you could remind me of that unique dessert shop with the giant milkshakes we talked about last time?",
+    "uk_xling": "Я знову планую поїздку до Орландо. Чи не нагадаєш назву незвичної кондитерської з велетенськими молочними коктейлями, про яку ми говорили минулого разу?",
+    "en_para": "Heading back to central Florida soon; what was that quirky sweets parlor serving oversized ice-cream shakes we previously discussed?",
+    "answer": "The Sugar Factory at Icon Park.",
+    "answer_session_ids": [
+      "answer_ultrachat_480665"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "4c36ccef",
+    "question_type": "single-session-assistant",
+    "en_orig": "Can you remind me of the name of the romantic Italian restaurant in Rome you recommended for dinner?",
+    "uk_xling": "Нагадай, будь ласка, назву романтичного італійського ресторану в Римі, який ти радив на вечерю.",
+    "en_para": "Could you remind me of the intimate trattoria in Italy's capital that you suggested for an evening meal?",
+    "answer": "Roscioli",
+    "answer_session_ids": [
+      "answer_ultrachat_448704"
+    ],
+    "num_sessions": 49
+  },
+  {
+    "question_id": "6ae235be",
+    "question_type": "single-session-assistant",
+    "en_orig": "I remember you told me about the refining processes at CITGO's three refineries earlier. Can you remind me what kind of processes are used at the Lake Charles Refinery?",
+    "uk_xling": "Пам'ятаю, ти розповідав про процеси нафтопереробки на трьох заводах компанії Сітго. Нагадай, які процеси застосовують на заводі в Лейк-Чарльзі?",
+    "en_para": "Recall our overview of petroleum processing across those three Gulf Coast industrial plants; what refining techniques operate at the Louisiana facility?",
+    "answer": "Atmospheric distillation, fluid catalytic cracking (FCC), alkylation, and hydrotreating.",
+    "answer_session_ids": [
+      "answer_sharegpt_IUWQYGQ_0"
+    ],
+    "num_sessions": 48
+  },
+  {
+    "question_id": "7e00a6cb",
+    "question_type": "single-session-assistant",
+    "en_orig": "I'm planning my trip to Amsterdam again and I was wondering, what was the name of that hostel near the Red Light District that you recommended last time?",
+    "uk_xling": "Я знову планую поїздку до Амстердама. Як називався той хостел неподалік кварталу червоних ліхтарів, який ти радив минулого разу?",
+    "en_para": "Organizing another visit to the Dutch capital; what was the budget backpacker lodging near the historic canal district you recommended earlier?",
+    "answer": "International Budget Hostel",
+    "answer_session_ids": [
+      "answer_ultrachat_370515"
+    ],
+    "num_sessions": 62
+  },
+  {
+    "question_id": "1903aded",
+    "question_type": "single-session-assistant",
+    "en_orig": "I think we discussed work from home jobs for seniors earlier. Can you remind me what was the 7th job in the list you provided?",
+    "uk_xling": "Ми раніше обговорювали віддалену роботу з дому для людей старшого віку. Нагадай, яка професія була сьомою у твоєму списку?",
+    "en_para": "Earlier we went over remote employment options suited for retirees; which occupation appeared at position seven in your enumeration?",
+    "answer": "Transcriptionist.",
+    "answer_session_ids": [
+      "answer_sharegpt_hA7AkP3_0"
+    ],
+    "num_sessions": 47
+  },
+  {
+    "question_id": "ceb54acb",
+    "question_type": "single-session-assistant",
+    "en_orig": "In our previous chat, you suggested 'sexual compulsions' and a few other options for alternative terms for certain behaviors. Can you remind me what the other four options were?",
+    "uk_xling": "У минулому чаті ти запропонував вислів нав'язлива сексуальна поведінка та ще кілька альтернативних термінів. Нагадай, якими були інші чотири варіанти?",
+    "en_para": "In our earlier exchange you listed one clinical phrase plus four alternative labels for compulsive behaviors; what were the remaining four phrasings?",
+    "answer": "I suggested 'sexual fixations', 'problematic sexual behaviors', 'sexual impulsivity', and 'compulsive sexuality'.",
+    "answer_session_ids": [
+      "answer_sharegpt_cGdjmYo_0"
+    ],
+    "num_sessions": 50
+  },
+  {
+    "question_id": "f523d9fe",
+    "question_type": "single-session-assistant",
+    "en_orig": "I wanted to check back on our previous conversation about Netflix. I mentioned that I wanted to be able to access all seasons of old shows? Do you remember what show I used as an example, the one that only had the last season available?",
+    "uk_xling": "Повертаюся до нашої розмови про стримінговий сервіс Нетфлікс: я скаржився, що хочу дивитися всі сезони старих серіалів. Пам'ятаєш, який серіал я навів як приклад — той, у якого був доступний лише останній сезон?",
+    "en_para": "Following up on our earlier chat about missing back-catalog episodes on that video subscription platform: which series did I cite as only carrying its final season?",
+    "answer": "Doc Martin",
+    "answer_session_ids": [
+      "answer_sharegpt_m2xJfjo_0"
+    ],
+    "num_sessions": 50
+  }
+]

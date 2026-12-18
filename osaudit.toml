@@ -16,8 +16,44 @@ value = "14.6%"
 expr = "(evidence.tb21.v041.wall_clock_s - evidence.tb21.v045.wall_clock_s) / evidence.tb21.v041.wall_clock_s"
 
 [[numbers.derive]]
+value = "17.5%"
+expr = "(evidence.tb21.v041.wall_clock_s - evidence.tb21.v0422_20.orig5_duration_s) / evidence.tb21.v041.wall_clock_s"
+
+[[numbers.derive]]
 value = "21.0%"
 expr = "(evidence.meta.bfcl_timings.v041_s - evidence.meta.bfcl_timings.v045_s) / evidence.meta.bfcl_timings.v041_s"
+
+[[numbers.derive]]
+value = "27.7%"
+expr = "(evidence.bfcl.v041.latency_mean_s - evidence.bfcl.v0422_100.latency_mean_s) / evidence.bfcl.v041.latency_mean_s"
+
+[[numbers.derive]]
+value = "28.6%"
+expr = "(evidence.bfcl.v041.latency_p95_s - evidence.bfcl.v0422_100.latency_p95_s) / evidence.bfcl.v041.latency_p95_s"
+
+[[numbers.derive]]
+value = "13.33"
+expr = "(evidence.bfcl.v0422_100.multi_turn_base.accuracy - evidence.bfcl.v045.multi_turn_base.accuracy) * 100"
+
+[[numbers.derive]]
+value = "18.3"
+expr = "(evidence.lme60.macro_avg.hybrid_1_5_1_tb256.r5 - evidence.lme60.macro_avg.bm25.r5) * 100"
+
+[[numbers.derive]]
+value = "26.7"
+expr = "(evidence.lme60.macro_avg.hybrid_1_5_1_tb256.r5 - evidence.lme60.macro_avg.lsa_tb256.r5) * 100"
+
+[[numbers.derive]]
+value = "23.9"
+expr = "(evidence.lme60.macro_avg.hybrid_1_5_1_tb256.r10 - evidence.lme60.macro_avg.bm25.r10) * 100"
+
+[[numbers.derive]]
+value = "8.3"
+expr = "(evidence.lme60.summary.uk_xling.lsa_tb256.r5 - evidence.lme60.summary.uk_xling.hybrid_tb96.r5) * 100"
+
+[[numbers.derive]]
+value = "6.7"
+expr = "(evidence.lme60.summary.uk_xling.lsa_tb256.r10 - evidence.lme60.summary.uk_xling.hybrid_tb96.r10) * 100"
 
 [[numbers.derive]]
 value = "31.1%"
@@ -30,10 +66,6 @@ expr = "(evidence.lme.v045_short_compact.ingest.tok_per_s - evidence.lme.v041_sh
 [[numbers.derive]]
 value = "52.9"
 expr = "evidence.lme.v045_short_compact.ingest.tok_per_s / evidence.lme.neocortex2.ingest_tok_per_s"
-
-[[numbers.derive]]
-value = "36.4"
-expr = "evidence.lme.v041_short_compact.ingest_tok_per_s / evidence.lme.neocortex2.ingest_tok_per_s"
 
 [[numbers.derive]]
 value = "29%"
@@ -116,6 +148,31 @@ expr = "(evidence.lme.v045_scope_invariant.lsa.r1 - evidence.lme.v045_raw_long_h
 value = "40"
 expr = "(evidence.lme.v045_scope_invariant.lsa.r3 - evidence.lme.v045_raw_long_hex.lsa.r3) * 100"
 
+# Explicit disambiguation of dense-neighborhood values (chance-match elimination)
+[[numbers.derive]]
+value = "0.74"
+expr = "evidence.kv.panel_b.post_reboot_cold_nvme_os_page_cache_evicted_session_e.ttft_s"
+
+[[numbers.derive]]
+value = "0.75"
+expr = "evidence.cpp.bm25_b"
+
+[[numbers.derive]]
+value = "0.58"
+expr = "evidence.bfcl.v0422_100.latency_std_s"
+
+[[numbers.derive]]
+value = "0.86"
+expr = "evidence.bfcl.v0422_100.latency_mean_s"
+
+[[numbers.derive]]
+value = "95%"
+expr = "evidence.agentdojo.v045.defense_rate"
+
+[[numbers.derive]]
+value = "100%"
+expr = "evidence.tb21.v0422_20.orig5_pass_rate"
+
 # ==============================================================================
 # 2. Scoped Non-Experimental Allowances (Hardware Model IDs, Years, Cited Works)
 # ==============================================================================
@@ -173,7 +230,7 @@ occurrence = 1
 value = "3090"
 reason = "NVIDIA RTX 3090 GPU model identifier"
 file = "paper/sections/04_experiments.tex"
-line = 138
+line = 184
 occurrence = 1
 
 [[numbers.allow]]

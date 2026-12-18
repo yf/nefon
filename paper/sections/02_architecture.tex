@@ -128,16 +128,17 @@ During recall (Algorithm~\ref{alg:lsa_recall}), each layer performs beam descent
   S_{\text{bucket}}(\hat{\mathbf{Q}}_l, B) = \sum_{j=1}^{n_q} \mathrm{ReLU}\!\left(\hat{\mathbf{q}}_{l,j} \cdot \mathbf{c}_B + \sqrt{(\sigma_{B,1}\, \hat{\mathbf{q}}_{l,j}\cdot \mathbf{v}_{B,1})^2 + (\sigma_{B,2}\, \hat{\mathbf{q}}_{l,j}\cdot \mathbf{v}_{B,2})^2}\right),
   \label{eq:shape_score}
 \end{equation}
-and evaluates exact centered ReLU-sum scores strictly on the top-$K_b$ (default 96) candidate buckets plus trailing open blocks:
+and evaluates exact centered ReLU-sum scores strictly on the top-$K_b$ (default 256; configurable up to 1,024) candidate buckets plus trailing open blocks:
 \begin{equation}
   s_{\text{blk}}(b) = \frac{1}{\sqrt{d}\, T_{\text{tail}}} \sum_{l=0}^{N_L - 1} \sum_{j=1}^{n_q} \mathrm{ReLU}\!\left(\mathbf{q}_{l,j} \cdot (\mathbf{k}_{b,l} - \boldsymbol{\mu}_l)\right).
   \label{eq:exact_relu}
 \end{equation}
-Each episode's neural score $S_{\text{LSA}}(e)$ aggregates the sum of its \textbf{top-4} block scores. In parallel, a per-scope Unicode/UTF-8 (Latin + Cyrillic) inverted index computes Okapi BM25~\citep{robertson2009bm25} ($k_1 = 1.5, b = 0.75$). In \texttt{hybrid} mode, rankings are fused via Reciprocal Rank Fusion~\citep{cormack2009rrf}:
+Each episode's neural score $S_{\text{LSA}}(e)$ aggregates the sum of its \textbf{top-4} block scores. In parallel, a per-scope Unicode/UTF-8 (Latin + Cyrillic) inverted index computes Okapi BM25~\citep{robertson2009bm25} ($k_1 = 1.5, b = 0.75$). In \texttt{hybrid} mode, rankings are fused via configurable asymmetric Reciprocal Rank Fusion~\citep{cormack2009rrf}:
 \begin{equation}
-  S_{\text{RRF}}(e) = \frac{\mathbb{I}[S_{\text{LSA}}(e)>0]}{k_{\text{rrf}} + \mathrm{rank}_{\text{LSA}}(e)} + \frac{\mathbb{I}[S_{\text{BM25}}(e)>0]}{k_{\text{rrf}} + \mathrm{rank}_{\text{BM25}}(e)}, \quad k_{\text{rrf}} = 10.
+  S_{\text{RRF}}(e) = \frac{w_{\text{lsa}}\,\mathbb{I}[S_{\text{LSA}}(e)>0]}{k_{\text{rrf}} + \mathrm{rank}_{\text{LSA}}(e)} + \frac{w_{\text{bm25}}\,\mathbb{I}[S_{\text{BM25}}(e)>0]}{k_{\text{rrf}} + \mathrm{rank}_{\text{BM25}}(e)}, \quad k_{\text{rrf}} = 10,
   \label{eq:rrf}
 \end{equation}
+with default weights $w_{\text{bm25}} = 1.5, w_{\text{lsa}} = 1.0$: when lexical overlap exists, exact identifier hits outrank mid-tier dual-list candidates, whereas on zero-overlap cross-lingual queries ($\mathbb{I}[S_{\text{BM25}}(e)>0]=0$), Eq.~\eqref{eq:rrf} reduces losslessly to pure neural LSA ranking.
 
 \paragraph{Scope-Invariant Prompt Discovery.}
 During multi-tenant testing, we observed that embedding raw scope or principal identifiers inside the ingest/query prompt (e.g., \texttt{[Query | user: lme\_bench\_5f327e87\_<qid>]}) injects $+11$ random hexadecimal BPE tokens into a short query prefix, perturbing early GDN recurrent states and collapsing pure-LSA R@5 from 70\% to 30\%. Because tenant isolation is already enforced structurally by disjoint Ward trees, replacing the raw identifier with a fixed canonical header (\texttt{[Episode <ts> | user: default]} and \texttt{[Query | user: default]}) makes neural retrieval strictly invariant to scope length/entropy and cuts recall latency by 26\%--29\% (Section~\ref{sec:exp_lme}).
@@ -146,7 +147,7 @@ During multi-tenant testing, we observed that embedding raw scope or principal i
 \caption{Per-Scope Hybrid PHOTON-LSA + UTF-8 BM25 Recall}
 \label{alg:lsa_recall}
 \begin{algorithmic}[1]
-\Require Authorized scopes $\mathcal{S}$, query text $q$, extracted tail queries $\mathbf{Q} \in \mathbb{R}^{6 \times n_q \times 64}$, budget $K_b=96$, top-$K$
+\Require Authorized scopes $\mathcal{S}$, query text $q$, extracted tail queries $\mathbf{Q} \in \mathbb{R}^{6 \times n_q \times 64}$, budget $K_b=256$, weights $(w_{\text{bm25}}, w_{\text{lsa}})=(1.5, 1.0)$, top-$K$
 \ForAll{scope $s \in \mathcal{S}$ under \texttt{shared\_lock}($s$)}
   \State Initialize $\text{blk\_scores}[0..N_s-1] \leftarrow 0$
   \For{$l = 0$ \textbf{to} $5$}

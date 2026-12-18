@@ -1,0 +1,68 @@
+Test project ./nefon/build-dev
+      Start  1: utf8_stream
+ 1/30 Test  #1: utf8_stream ......................   Passed    0.00 sec
+      Start  2: prefix_hash_chain
+ 2/30 Test  #2: prefix_hash_chain ................   Passed    0.01 sec
+      Start  3: tool_call_params
+ 3/30 Test  #3: tool_call_params .................   Passed    0.00 sec
+      Start  4: gaad_lite
+ 4/30 Test  #4: gaad_lite ........................   Passed    0.00 sec
+      Start  5: prefix_disk_spill
+ 5/30 Test  #5: prefix_disk_spill ................   Passed    0.01 sec
+      Start  6: video_ingest
+ 6/30 Test  #6: video_ingest .....................   Passed    1.27 sec
+      Start  7: vision_tower_weights
+ 7/30 Test  #7: vision_tower_weights .............   Passed    3.94 sec
+      Start  8: multimodal_encoder
+ 8/30 Test  #8: multimodal_encoder ...............   Passed    0.06 sec
+      Start  9: server_helpers
+ 9/30 Test  #9: server_helpers ...................   Passed    0.01 sec
+      Start 10: no_fork_or_shell
+10/30 Test #10: no_fork_or_shell .................   Passed    0.14 sec
+      Start 11: prefix_ring_cache
+11/30 Test #11: prefix_ring_cache ................   Passed   19.50 sec
+      Start 12: tier2_hot_tier
+12/30 Test #12: tier2_hot_tier ...................   Passed    0.56 sec
+      Start 13: hip_fused_parity
+13/30 Test #13: hip_fused_parity .................   Passed    0.49 sec
+      Start 14: mtp_window_ring
+14/30 Test #14: mtp_window_ring ..................   Passed    0.50 sec
+      Start 15: ple_decode_parity
+15/30 Test #15: ple_decode_parity ................   Passed    1.49 sec
+      Start 16: df2_fused_kv
+16/30 Test #16: df2_fused_kv .....................   Passed    0.31 sec
+      Start 17: photon_prefix_layout
+17/30 Test #17: photon_prefix_layout .............   Passed    0.04 sec
+      Start 18: think_budget
+18/30 Test #18: think_budget .....................   Passed    0.00 sec
+      Start 19: lsa_rope_utils
+19/30 Test #19: lsa_rope_utils ...................   Passed    0.00 sec
+      Start 20: lsa_memory_bank
+20/30 Test #20: lsa_memory_bank ..................   Passed    0.02 sec
+      Start 21: ggml_quants
+21/30 Test #21: ggml_quants ......................   Passed    1.95 sec
+      Start 22: qwen4exp_draft
+22/30 Test #22: qwen4exp_draft ...................   Passed    0.46 sec
+      Start 23: kvarn_kv
+23/30 Test #23: kvarn_kv .........................   Passed    1.50 sec
+      Start 24: hip_qsa_parity
+24/30 Test #24: hip_qsa_parity ...................   Passed    0.38 sec
+      Start 25: nvfp4_mxfp8
+25/30 Test #25: nvfp4_mxfp8 ......................   Passed    0.36 sec
+      Start 26: qsa_lora
+26/30 Test #26: qsa_lora .........................   Passed    1.13 sec
+      Start 27: inkling2_primitives
+27/30 Test #27: inkling2_primitives ..............   Passed    0.34 sec
+      Start 28: inkling2_moe
+28/30 Test #28: inkling2_moe .....................   Passed    0.39 sec
+      Start 29: inkling2_engine
+29/30 Test #29: inkling2_engine ..................   Passed    0.50 sec
+      Start 30: inkling2_chat
+30/30 Test #30: inkling2_chat ....................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 30
+
+Label Time Summary:
+gpu    =  29.86 sec*proc (15 tests)
+
+Total Test time (real) =  35.41 sec

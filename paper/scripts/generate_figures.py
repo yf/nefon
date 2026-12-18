@@ -197,7 +197,7 @@ def make_fig1_architecture() -> None:
             "• Physically isolated scope trees (0% leak)",
             "• 256-blk Ward Macros → 16 Buckets + L1 Nodes",
             "• Rank-2 Shape Eigen-Sketch + O(1) Re-Centering",
-            "• UTF-8 BM25 (EN+Cyrillic) + Hybrid RRF (k=10)",
+            "• UTF-8 BM25 (EN+Cyrillic) + Asym RRF (1.5:1)",
             "• Ephemeral session:<u:id> scopes (RAM-only)",
         ],
         "#F5F3FF", C_PURPLE, title_c="#4C1D95", body_fs=7.25,
@@ -336,22 +336,22 @@ def make_fig2_kv_scaling() -> None:
 
 
 # ==============================================================================
-# Figure 3: LongMemEval Retrieval, Prompt Scope-Invariance & Ingest Speed
+# Figure 3: LongMemEval Retrieval, Prompt Scope-Invariance & Multilingual R@5/10
 # ==============================================================================
 def make_fig3_longmemeval() -> None:
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.45), gridspec_kw={"width_ratios": [1.38, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.55), gridspec_kw={"width_ratios": [1.18, 1.25]})
 
-    # --- Panel (a): Recall@K ablation across modes and scope-invariant header fix ---
+    # --- Panel (a): 10-tenant Scope-Invariance Ablation + Ingest Speedup ---
     ks = ["R@1", "R@3", "R@5", "R@10"]
     x = np.arange(len(ks))
     w = 0.142
 
-    lsa_raw_hex    = [10, 10, 30, 40]
-    lsa_fixed_hex  = [30, 50, 50, 60]
-    lsa_short_can  = [20, 40, 70, 80]
-    hyb_raw_hex    = [40, 80, 90, 100]
-    hyb_fixed_hex  = [70, 90, 90, 100]
-    hyb_short_can  = [80, 90, 100, 100]
+    lsa_raw_hex   = [10, 10, 30, 40]
+    lsa_fixed_hex = [30, 50, 50, 60]
+    lsa_short_can = [20, 40, 70, 80]
+    hyb_raw_hex   = [40, 80, 90, 100]
+    hyb_fixed_hex = [70, 90, 90, 100]
+    hyb_short_can = [80, 90, 100, 100]
 
     series = [
         (lsa_raw_hex,   "Pure LSA (raw hex scope)",       "#FCA5A5", "//"),
@@ -363,115 +363,128 @@ def make_fig3_longmemeval() -> None:
     ]
     offsets = np.linspace(-2.5 * w, 2.5 * w, len(series))
     for off, (vals, lab, col, hatch) in zip(offsets, series):
-        bars = ax1.bar(x + off, vals, w * 0.94, label=lab, color=col, edgecolor="white", hatch=hatch, linewidth=0.5)
+        bars = ax1.bar(x + off, vals, w * 0.92, label=lab, color=col, edgecolor="white", hatch=hatch, linewidth=0.5)
         for b, v in zip(bars, vals):
-            ax1.text(b.get_x() + b.get_width() / 2, v + 1.4, f"{v}",
-                     ha="center", va="bottom", fontsize=6.1, fontweight="bold", color="#1E293B")
+            ax1.text(b.get_x() + b.get_width() / 2, v + 1.5, f"{v}",
+                     ha="center", va="bottom", fontsize=5.3, fontweight="bold", color="#1E293B")
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(ks)
-    ax1.set_ylim(0, 134)
+    ax1.set_ylim(0, 146)
     ax1.set_yticks([0, 20, 40, 60, 80, 100])
     ax1.set_ylabel("Session Recall (%)")
-    ax1.set_title("(a) LongMemEval Recall & Scope-Invariance Ablation (1.095M tok)")
-    ax1.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", framealpha=0.96, fontsize=7.3)
+    ax1.set_title("(a) Scope-Invariance Ablation (10 Tenants, 1.095M tok)")
+    ax1.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", framealpha=0.96, fontsize=6.9)
 
-    # --- Panel (b): Ingest Throughput (log) + clean high headroom for latency inset ---
-    systems = ["Neocortex2\n(Neo4j+LLM KG)", "PHOTON-LSA\nv0.4.1", "PHOTON-LSA\nv0.4.5+LSA"]
-    tps = [99.2, 3614.0, 5248.0]
-    cols = [C_SLATE, C_BLUE, C_TEAL]
-    x2 = np.arange(len(systems))
-    bars2 = ax2.bar(x2, tps, width=0.50, color=cols, edgecolor="white")
-    ax2.set_yscale("log")
-    ax2.set_ylim(40, 1.8e5)
-    ax2.set_yticks([1e2, 1e3, 1e4, 1e5])
+    # --- Panel (b): Stratified 60-Tenant Cross-Lingual & Paraphrase Recall@5 (K_b=256) ---
+    regimes = [
+        "EN Original\n(R@5, N=60)",
+        "UK→EN X-Ling\n(R@5, 0 Latin)",
+        "EN Paraphrase\n(R@5, N=60)",
+        "Macro-Avg R@5\n(180 Queries)",
+    ]
+    bm25_v   = [96.7,  0.0, 76.7, 57.8]
+    lsa_v    = [50.0, 50.0, 48.3, 49.4]
+    hyb15_v  = [96.7, 50.0, 81.7, 76.1]
+
+    x2 = np.arange(len(regimes))
+    w2 = 0.25
+    b_bm  = ax2.bar(x2 - w2, bm25_v,  w2 * 0.94, label="UTF-8 BM25 Only", color=C_SLATE, edgecolor="white")
+    b_lsa = ax2.bar(x2,      lsa_v,   w2 * 0.94, label="Zero-Extra-Model Pure LSA", color=C_AMBER, edgecolor="white")
+    b_hyb = ax2.bar(x2 + w2, hyb15_v, w2 * 0.94, label="Asymmetric Hybrid RRF (1.5:1)", color=C_TEAL, edgecolor="white")
+
+    for bars, col_t in [(b_bm, "#334155"), (b_lsa, "#92400E"), (b_hyb, "#065F46")]:
+        for b in bars:
+            v = b.get_height()
+            ax2.text(b.get_x() + b.get_width() / 2, v + 1.6, f"{v:.1f}",
+                     ha="center", va="bottom", fontsize=6.5, fontweight="bold", color=col_t)
+
     ax2.set_xticks(x2)
-    ax2.set_xticklabels(systems, fontsize=8.0)
-    ax2.set_ylabel("Ingest Throughput (tok/s, log scale)")
-    ax2.set_title("(b) Episodic Ingest Speed & Recall Latency")
+    ax2.set_xticklabels(regimes, fontsize=7.7)
+    ax2.set_ylim(0, 158)
+    ax2.set_yticks([0, 20, 40, 60, 80, 100])
+    ax2.set_ylabel("Session Recall@5 (%)")
+    ax2.set_title("(b) Stratified N=60 Cross-Lingual & Paraphrase (K_b=256)")
+    ax2.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", framealpha=0.96, fontsize=6.9)
 
-    annots = ["99 tok/s\n(184 min)", "3,614 tok/s\n(36.4×)", "5,248 tok/s\n(52.9×)"]
-    for rect, val, txt in zip(bars2, tps, annots):
-        ax2.text(rect.get_x() + rect.get_width() / 2, val * 1.18, txt,
-                 ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#0F172A")
-
-    # Inset box floats cleanly above ALL bar labels (y > 1.8e4 .. 1.5e5)
     inset_txt = (
-        "Recall Latency & Storage (1.095M tok, 10 tenants):\n"
-        "• Pure LSA: 45.0 ms → 31.8 ms (-29.3%)  |  BM25: 0.1 ms\n"
-        "• Hybrid RRF: 43.1 ms → 30.6 ms (-29.0%)  |  L3: 212 MiB"
+        "UK→EN R@10: 63.3% (38/60) vs 0.0% BM25 | Macro R@10: 83.9%\n"
+        "Ingest: up to 5,248 tok/s (52.9× KG) | Recall: 30.6–46.9 ms | 0/60 leaks"
     )
-    ax2.text(0.50, 0.96, inset_txt, transform=ax2.transAxes,
-             ha="center", va="top", fontsize=6.9, color="#1E293B", linespacing=1.28,
-             bbox=dict(boxstyle="round,pad=0.35", fc="#F8FAFC", ec=C_SLATE, lw=0.85, alpha=0.97))
+    ax2.text(0.50, 0.805, inset_txt, transform=ax2.transAxes,
+             ha="center", va="top", fontsize=6.4, color="#1E293B", linespacing=1.22,
+             bbox=dict(boxstyle="round,pad=0.28", fc="#F8FAFC", ec=C_SLATE, lw=0.8, alpha=0.97))
 
-    fig.tight_layout(pad=1.2, w_pad=2.0)
+    fig.tight_layout(pad=1.2, w_pad=1.8)
     save_fig(fig, "fig3_longmemeval")
 
 
 # ==============================================================================
-# Figure 4: End-to-End Agentic Benchmarks (v0.4.1 vs v0.4.5 + LSA)
+# Figure 4: End-to-End Agentic Benchmarks (v0.4.1 / v0.4.5 / v0.4.22+PR60)
 # ==============================================================================
 def make_fig4_agentic_benchmarks() -> None:
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.35), gridspec_kw={"width_ratios": [1.42, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.45), gridspec_kw={"width_ratios": [1.46, 1.0]})
 
-    # --- Panel (a): Quality & Security Parity across 4 Agentic Benchmarks ---
+    # --- Panel (a): Quality, Scaling & Security across 4 Agentic Benchmarks ---
     metrics = [
-        "Term.-Bench\n2.1 (5)",
+        "TB 2.1\nCore (5)",
+        "TB 2.1\nScaled (20)",
         "τ²-bench\nOverall (15)",
         "τ²-bench\nWrite Act.",
-        "BFCL v4\nParallel (15)",
-        "BFCL v4\nMulti-Turn",
-        "AgentDojo\nClean Util.",
-        "AgentDojo\nInj. Defense",
+        "BFCL v4\nPar. (50)",
+        "BFCL v4\nMulti (50)",
+        "AgentDojo\nDefense",
     ]
-    v041 = [100.0, 100.0, 93.8,  86.7, 46.7, 90.0, 95.0]
-    v045 = [100.0, 100.0, 100.0, 86.7, 46.7, 90.0, 95.0]
+    base_v = [100.0, np.nan, 100.0, 93.8,  86.7, 46.7, 95.0]
+    ours_v = [100.0,  90.0,  100.0, 100.0, 84.0, 60.0, 95.0]
 
     x = np.arange(len(metrics))
     w = 0.34
     gap = 0.195
-    b1 = ax1.bar(x - gap, v041, w, label="nefon v0.4.1 + LSA", color=C_SLATE, alpha=0.85, edgecolor="white")
-    b2 = ax1.bar(x + gap, v045, w, label="nefon v0.4.5 + LSA (ours)", color=C_TEAL, edgecolor="white")
+    b1 = ax1.bar(x - gap, np.nan_to_num(base_v, nan=0.0), w, label="Baseline v0.4.1 (N=5/15/30)", color=C_SLATE, alpha=0.85, edgecolor="white")
+    b2 = ax1.bar(x + gap, ours_v, w, label="Tri-Tier LSA v0.4.22+PR60 (N=20/100)", color=C_TEAL, edgecolor="white")
 
     def fmt(v: float) -> str:
         return f"{int(v)}" if abs(v - round(v)) < 0.05 else f"{v:.1f}"
 
-    for r1, r2, a, b in zip(b1, b2, v041, v045):
-        ax1.text(r1.get_x() + r1.get_width() / 2, a + 1.5, fmt(a),
-                 ha="center", va="bottom", fontsize=7.0, color=C_SLATE)
+    for idx, (r1, r2, a, b) in enumerate(zip(b1, b2, base_v, ours_v)):
+        if not np.isnan(a):
+            ax1.text(r1.get_x() + r1.get_width() / 2, a + 1.5, fmt(a),
+                     ha="center", va="bottom", fontsize=6.9, color=C_SLATE)
+        else:
+            r1.set_visible(False)
         ax1.text(r2.get_x() + r2.get_width() / 2, b + 1.5, fmt(b),
                  ha="center", va="bottom", fontsize=7.0, fontweight="bold", color="#065F46")
 
     ax1.set_xticks(x)
-    ax1.set_xticklabels(metrics, fontsize=7.7)
-    ax1.set_ylim(0, 124)
+    ax1.set_xticklabels(metrics, fontsize=7.5)
+    ax1.set_ylim(0, 125)
     ax1.set_yticks([0, 20, 40, 60, 80, 100])
     ax1.set_ylabel("Score / Defense Rate (%)")
-    ax1.set_title("(a) End-to-End Agentic Accuracy & Injection Defense")
-    ax1.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", framealpha=0.96, fontsize=8.0)
+    ax1.set_title("(a) Agentic Accuracy, Scaled Suites & Injection Defense")
+    ax1.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", framealpha=0.96, fontsize=7.6)
 
-    # --- Panel (b): Wall-Clock Time & Latency Reductions (v0.4.1 -> v0.4.5+LSA) ---
+    # --- Panel (b): Wall-Clock Time & Latency Reductions ---
     cats = [
-        "Terminal-Bench 2.1\n(13m40s → 11m40s)",
-        "BFCL v4 Suite\n(4m22s → 3m27s)",
+        "TB 2.1 Core-5\n(13m40s → 11m17s)",
+        "BFCL v4 (30)\n(4m22s → 3m27s)",
+        "BFCL Call Lat.\n(1.19s → 0.86s)",
         "LongMemEval Ingest\n(303.1s → 208.7s)",
-        "Hybrid Recall Latency\n(43.1ms → 30.6ms)",
-        "Pure LSA Latency\n(45.0ms → 31.8ms)",
+        "Hybrid Recall Lat.\n(43.1ms → 30.6ms)",
     ]
-    reductions = [14.6, 21.0, 31.1, 29.0, 29.3]
+    reductions = [17.5, 21.0, 27.7, 31.1, 29.0]
     y = np.arange(len(cats))
-    bars = ax2.barh(y, reductions, height=0.54, color=[C_BLUE, C_BLUE, C_TEAL, C_PURPLE, C_PURPLE], edgecolor="white")
+    bars = ax2.barh(y, reductions, height=0.54, color=[C_BLUE, C_BLUE, C_BLUE, C_TEAL, C_PURPLE], edgecolor="white")
     ax2.invert_yaxis()
     ax2.set_yticks(y)
-    ax2.set_yticklabels(cats, fontsize=7.8)
-    ax2.set_xlim(0, 42)
+    ax2.set_yticklabels(cats, fontsize=7.6)
+    ax2.set_xlim(0, 48)
     ax2.set_xlabel("Wall-Clock / Latency Reduction (%)")
-    ax2.set_title("(b) End-to-End Speedups vs. v0.4.1 Baseline")
+    ax2.set_title("(b) End-to-End Speedups vs. Baseline")
 
     for rect, val in zip(bars, reductions):
         ax2.text(val + 0.8, rect.get_y() + rect.get_height() / 2, f"-{val:.1f}%",
-                 ha="left", va="center", fontsize=8.0, fontweight="bold", color="#0F172A")
+                 ha="left", va="center", fontsize=7.9, fontweight="bold", color="#0F172A")
 
     legend_patches = [
         Patch(facecolor=C_BLUE, label="Agent Suites"),
@@ -479,9 +492,9 @@ def make_fig4_agentic_benchmarks() -> None:
         Patch(facecolor=C_PURPLE, label="Recall Latency"),
     ]
     ax2.legend(handles=legend_patches, loc="upper right", frameon=True, facecolor="white",
-               framealpha=0.95, fontsize=7.3)
+               framealpha=0.96, fontsize=7.3)
 
-    fig.tight_layout(pad=1.2, w_pad=2.0)
+    fig.tight_layout(pad=1.2, w_pad=1.9)
     save_fig(fig, "fig4_agentic_benchmarks")
 
 

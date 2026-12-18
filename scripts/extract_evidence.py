@@ -10,6 +10,7 @@ for consumption by `osaudit run`.
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import json
 import re
@@ -24,7 +25,12 @@ def parse_iso_duration_s(started: str, finished: str) -> float:
     return round((t1 - t0).total_seconds(), 2)
 
 
-def extract_tb21(v041_path: Path, v045_path: Path) -> dict[str, Any]:
+def extract_tb21(
+    v041_path: Path,
+    v045_path: Path,
+    v0422_result_path: Path,
+    v0422_tasks_path: Path,
+) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, p in [("v041", v041_path), ("v045", v045_path)]:
         d = json.loads(p.read_text())
@@ -42,6 +48,37 @@ def extract_tb21(v041_path: Path, v045_path: Path) -> dict[str, Any]:
             "wall_clock_rem_s": int(round(dur_s % 60)),
             "errors": int(d["stats"].get("n_errors") or 0),
         }
+    d20 = json.loads(v0422_result_path.read_text())
+    t20 = json.loads(v0422_tasks_path.read_text())
+    ev20 = next(iter(d20["stats"]["evals"].values()))
+    passed20 = len(ev20["reward_stats"]["reward"].get("1.0", []))
+    total20 = int(ev20["n_trials"])
+    dur20_s = parse_iso_duration_s(d20["started_at"], d20["finished_at"])
+    o5_dur = float(t20["orig5_duration_s"])
+    in_tok = int(d20["stats"]["n_input_tokens"])
+    cache_tok = int(d20["stats"]["n_cache_tokens"])
+    out_tok = int(d20["stats"]["n_output_tokens"])
+    out["v0422_20"] = {
+        "passed": passed20,
+        "total": total20,
+        "pass_rate": passed20 / total20,
+        "mean_reward": float(ev20["metrics"][0]["mean"]),
+        "wall_clock_s": dur20_s,
+        "wall_clock_h": int(dur20_s // 3600),
+        "wall_clock_min": int((dur20_s % 3600) // 60),
+        "wall_clock_rem_s": int(round(dur20_s % 60)),
+        "timeout_exceptions": int(d20["stats"].get("n_errored_trials") or 0),
+        "n_input_tokens": in_tok,
+        "n_cache_tokens": cache_tok,
+        "n_output_tokens": out_tok,
+        "cache_hit_rate": round(cache_tok / in_tok, 4),
+        "orig5_passed": int(t20["orig5_passed"]),
+        "orig5_total": 5,
+        "orig5_pass_rate": int(t20["orig5_passed"]) / 5.0,
+        "orig5_duration_s": o5_dur,
+        "orig5_min": int(o5_dur // 60),
+        "orig5_rem_s": int(round(o5_dur % 60)),
+    }
     return out
 
 
@@ -94,7 +131,17 @@ def extract_tau2(v041_path: Path, v045_path: Path) -> dict[str, Any]:
     return out
 
 
-def extract_bfcl(v041_par: Path, v041_mt: Path, v045_par: Path, v045_mt: Path) -> dict[str, Any]:
+def extract_bfcl(
+    v041_par: Path,
+    v041_mt: Path,
+    v041_overall_csv: Path,
+    v045_par: Path,
+    v045_mt: Path,
+    v045_overall_csv: Path,
+    v0422_par: Path,
+    v0422_mt: Path,
+    v0422_overall_csv: Path,
+) -> dict[str, Any]:
     def read_hdr(p: Path) -> dict[str, Any]:
         obj = json.loads(p.read_text().splitlines()[0])
         return {
@@ -103,9 +150,30 @@ def extract_bfcl(v041_par: Path, v041_mt: Path, v045_par: Path, v045_mt: Path) -
             "accuracy": float(obj["accuracy"]),
         }
 
+    def read_lat(p: Path) -> dict[str, float]:
+        with p.open(encoding="utf-8") as f:
+            row = next(csv.DictReader(f))
+        return {
+            "latency_mean_s": float(row["Latency Mean (s)"]),
+            "latency_std_s": float(row["Latency Standard Deviation (s)"]),
+            "latency_p95_s": float(row["Latency 95th Percentile (s)"]),
+        }
+
+    p100 = read_hdr(v0422_par)
+    m100 = read_hdr(v0422_mt)
+    comb_c = p100["correct"] + m100["correct"]
+    comb_t = p100["total"] + m100["total"]
     return {
-        "v041": {"parallel": read_hdr(v041_par), "multi_turn_base": read_hdr(v041_mt)},
-        "v045": {"parallel": read_hdr(v045_par), "multi_turn_base": read_hdr(v045_mt)},
+        "v041": {"parallel": read_hdr(v041_par), "multi_turn_base": read_hdr(v041_mt), **read_lat(v041_overall_csv)},
+        "v045": {"parallel": read_hdr(v045_par), "multi_turn_base": read_hdr(v045_mt), **read_lat(v045_overall_csv)},
+        "v0422_100": {
+            "parallel": p100,
+            "multi_turn_base": m100,
+            "combined_correct": comb_c,
+            "combined_total": comb_t,
+            "combined_accuracy": comb_c / comb_t,
+            **read_lat(v0422_overall_csv),
+        },
     }
 
 
@@ -474,9 +542,16 @@ def extract_report_extras_and_geometry(
     }
 
 
-def extract_cpp_constants(lsa_hpp: Path, lsa_cpp: Path) -> dict[str, Any]:
+def extract_cpp_constants(
+    lsa_hpp: Path,
+    lsa_cpp: Path,
+    http_cpp: Path,
+    qsa_cu: Path,
+) -> dict[str, Any]:
     hpp = lsa_hpp.read_text()
     cpp = lsa_cpp.read_text()
+    http = http_cpp.read_text()
+    qsa = qsa_cu.read_text()
 
     def ci(text: str, pat: str) -> int:
         m = re.search(pat, text)
@@ -490,6 +565,10 @@ def extract_cpp_constants(lsa_hpp: Path, lsa_cpp: Path) -> dict[str, Any]:
             raise ValueError(f"C++ float constant not found: {pat}")
         return float(m.group(1))
 
+    m_cas = re.search(r"atomicCAS\(&d_blk_to_slot\[cb\],\s*(-?\d+),\s*(-?\d+)\)", qsa)
+    if not m_cas:
+        raise ValueError("CLOCK-LFU atomicCAS sentinel pattern not found in qsa_paged_int8.cu")
+
     return {
         "num_ret_layers": ci(hpp, r"NUM_RET_LAYERS\s*=\s*(\d+)"),
         "nope_dim": ci(hpp, r"NOPE_DIM\s*=\s*(\d+)"),
@@ -500,10 +579,117 @@ def extract_cpp_constants(lsa_hpp: Path, lsa_cpp: Path) -> dict[str, Any]:
         "node_bucket_size": ci(hpp, r"NODE_BUCKET_SIZE\s*=\s*(\d+)"),
         "shape_rank": ci(hpp, r"SHAPE_RANK\s*=\s*(\d+)"),
         "default_top_buckets": ci(hpp, r"lsa_top_buckets\s*=\s*(\d+)"),
+        "max_top_buckets": ci(http, r'std::clamp\(body\.value\("top_buckets",\s*\d+\),\s*\d+,\s*(\d+)\)'),
+        "rrf_bm25_weight": cf(hpp, r"rrf_bm25_weight\s*=\s*([\d.]+)f?"),
+        "rrf_lsa_weight": cf(hpp, r"rrf_lsa_weight\s*=\s*([\d.]+)f?"),
         "min_beam_nodes": ci(cpp, r"std::max\(lsa_top_buckets / 2,\s*(\d+)\)"),
         "bm25_k1": cf(cpp, r"constexpr double k1\s*=\s*([\d.]+)"),
         "bm25_b": cf(cpp, r"constexpr double b_param\s*=\s*([\d.]+)"),
+        "clock_slot_empty": int(m_cas.group(1)),
+        "clock_slot_claimed": int(m_cas.group(2)),
         "qsa_top_k_blocks": 512,
+    }
+
+
+def extract_lme60(lme60_json: Path) -> dict[str, Any]:
+    d = json.loads(lme60_json.read_text())
+    ing = d["ingest"]
+    ev = d["eval"]
+    sw = d["rrf_weight_sweep"]
+    n = int(d["n_instances"])
+    regimes = ("en_orig", "uk_xling", "en_para")
+
+    def clean_ov(m: dict[str, Any], keep_ans5: bool = False) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "r1": float(m["r1_pct"]) / 100.0,
+            "r3": float(m["r3_pct"]) / 100.0,
+            "r5": float(m["r5_pct"]) / 100.0,
+            "r10": float(m["r10_pct"]) / 100.0,
+            "mrr": float(m["mrr"]),
+            "latency_ms": float(m["avg_ms"]),
+        }
+        if keep_ans5:
+            out["ans5"] = float(m["ans5_pct"]) / 100.0
+        return out
+
+    def clean_sw(m: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "r1": float(m["r1_pct"]) / 100.0,
+            "r3": float(m["r3_pct"]) / 100.0,
+            "r5": float(m["r5_pct"]) / 100.0,
+            "r10": float(m["r10_pct"]) / 100.0,
+            "mrr": float(m["mrr"]),
+        }
+
+    # Note: server runs live default asymmetric RRF (1.5:1) at both tb=96 and tb=256.
+    modes_out: dict[str, dict[str, Any]] = {
+        "en_orig": {
+            "bm25": clean_ov(ev["en_orig"]["tb256"]["bm25"]["overall"]),
+            "lsa_tb256": clean_ov(ev["en_orig"]["tb256"]["lsa"]["overall"]),
+            "hybrid_tb96": clean_ov(ev["en_orig"]["tb96"]["hybrid"]["overall"]),
+            "hybrid_1_1_tb256": clean_sw(sw["bm25_1.0_lsa_1.0"]["en_orig"]),
+            "hybrid_1_5_1_tb256": clean_ov(ev["en_orig"]["tb256"]["hybrid"]["overall"]),
+        },
+        "uk_xling": {
+            "bm25": clean_ov(ev["uk_xling"]["tb256"]["bm25"]["overall"]),
+            "hybrid_tb96": clean_ov(ev["uk_xling"]["tb96"]["hybrid"]["overall"]),
+            "lsa_tb256": clean_ov(ev["uk_xling"]["tb256"]["lsa"]["overall"], keep_ans5=True),
+            "hybrid_1_5_1_tb256": clean_sw(sw["bm25_1.5_lsa_1.0"]["uk_xling"]),
+        },
+        "en_para": {
+            "bm25": clean_ov(ev["en_para"]["tb256"]["bm25"]["overall"]),
+            "lsa_tb256": clean_ov(ev["en_para"]["tb256"]["lsa"]["overall"]),
+            "hybrid_1_1_tb256": clean_sw(sw["bm25_1.0_lsa_1.0"]["en_para"]),
+            "hybrid_1_5_1_tb256": clean_ov(ev["en_para"]["tb256"]["hybrid"]["overall"]),
+            "hybrid_2_0_1_tb256": clean_sw(sw["bm25_2.0_lsa_1.0"]["en_para"]),
+        },
+    }
+
+    macro: dict[str, dict[str, float]] = {}
+    for mk in ("bm25", "lsa_tb256", "hybrid_1_5_1_tb256"):
+        macro[mk] = {
+            "r1": round(sum(modes_out[qk][mk]["r1"] for qk in regimes) / 3.0, 4),
+            "r5": round(sum(modes_out[qk][mk]["r5"] for qk in regimes) / 3.0, 4),
+            "r10": round(sum(modes_out[qk][mk]["r10"] for qk in regimes) / 3.0, 4),
+            "mrr": round(sum(modes_out[qk][mk]["mrr"] for qk in regimes) / 3.0, 4),
+        }
+
+    tb96_val = int(next(k for k in ev["en_orig"].keys() if k.startswith("tb96")).removeprefix("tb"))
+    return {
+        "tenants": n,
+        "total_queries": n * 3,
+        "categories": len(d["categories"]),
+        "per_category": n // len(d["categories"]),
+        "tb96_budget": tb96_val,
+        "sessions": int(ing["total_sessions"]),
+        "tokens": int(ing["total_tokens"]),
+        "ingest_s": float(ing["total_seconds"]),
+        "ingest_tok_per_s": round(float(ing["overall_tok_s"]), 1),
+        "cross_tenant_leaks": int(d["cross_tenant_leaks"]),
+        "scopes_dropped": int(d["cleanup"]["dropped"]),
+        "summary": modes_out,
+        "macro_avg": macro,
+    }
+
+
+def extract_ctest_v0422(ctest_log: Path) -> dict[str, Any]:
+    txt = ctest_log.read_text()
+    m_pass = re.search(r"100% tests passed,\s*(\d+)\s*tests failed out of\s*(\d+)", txt)
+    m_gpu = re.search(r"gpu\s*=\s*([\d.]+)\s*sec\*proc\s*\((\d+)\s*tests\)", txt)
+    m_tot = re.search(r"Total Test time \(real\)\s*=\s*([\d.]+)\s*sec", txt)
+    if not (m_pass and m_gpu and m_tot):
+        raise ValueError("Failed to parse ctest v0.4.22 log")
+    total = int(m_pass.group(2))
+    failed = int(m_pass.group(1))
+    gpu_tests = int(m_gpu.group(2))
+    return {
+        "passed": total - failed,
+        "failed": failed,
+        "total": total,
+        "gpu_tests": gpu_tests,
+        "cpu_tests": total - gpu_tests,
+        "gpu_time_s": float(m_gpu.group(1)),
+        "total_time_s": float(m_tot.group(1)),
     }
 
 
@@ -513,6 +699,8 @@ def main() -> None:
         "tb21": extract_tb21(
             root / "data/raw/tb21/v041_result.json",
             root / "data/raw/tb21/v045_result.json",
+            root / "data/raw/tb21/v0422_pr60_20_result.json",
+            root / "data/raw/tb21/v0422_pr60_20_tasks.json",
         ),
         "tau2": extract_tau2(
             root / "data/raw/tau2/v041_results.json",
@@ -521,8 +709,13 @@ def main() -> None:
         "bfcl": extract_bfcl(
             root / "data/raw/bfcl/v041_parallel_score.json",
             root / "data/raw/bfcl/v041_multi_turn_base_score.json",
+            root / "data/raw/bfcl/v041_data_overall.csv",
             root / "data/raw/bfcl/v045_parallel_score.json",
             root / "data/raw/bfcl/v045_multi_turn_base_score.json",
+            root / "data/raw/bfcl/v045_data_overall.csv",
+            root / "data/raw/bfcl/v0422_pr60_100_parallel_score.json",
+            root / "data/raw/bfcl/v0422_pr60_100_multi_turn_base_score.json",
+            root / "data/raw/bfcl/v0422_pr60_100_data_overall.csv",
         ),
         "agentdojo": extract_agentdojo(
             root / "data/raw/agentdojo/v041_banking_runs.jsonl",
@@ -537,6 +730,12 @@ def main() -> None:
             root / "data/raw/reports/baseline_v041_20261214.md",
             root / "data/raw/reports/baseline_v045_lsa_20261215.md",
         ),
+        "lme60": extract_lme60(
+            root / "data/raw/longmemeval/lme60_stratified_uk_xling_20261218.json",
+        ),
+        "ctest_v0422": extract_ctest_v0422(
+            root / "data/raw/ctest/ctest_30_v0422_pr60_20261217.log",
+        ),
         "kv": extract_three_tier_kv(root / "research/THREE_TIER_KV_REPORT.md"),
         "meta": extract_report_extras_and_geometry(
             root / "data/raw/reports/baseline_v041_20261214.md",
@@ -545,6 +744,8 @@ def main() -> None:
         "cpp": extract_cpp_constants(
             root / "nefon/include/lsa_memory_bank.hpp",
             root / "nefon/csrc/memory/lsa_memory_bank.cpp",
+            root / "nefon/csrc/server/http_server.cpp",
+            root / "nefon/csrc/attention/qsa_paged_int8.cu",
         ),
     }
     json.dump(result, sys.stdout, indent=2, sort_keys=True)

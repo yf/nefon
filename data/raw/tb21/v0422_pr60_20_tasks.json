@@ -1,0 +1,149 @@
+{
+  "job_name": "nefon-v0422-pr60-20",
+  "n_tasks": 20,
+  "passed": 18,
+  "orig5_passed": 5,
+  "orig5_duration_s": 677.41,
+  "tasks": [
+    {
+      "task": "cancel-async-tasks",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 938.61,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "configure-git-webserver",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 485.48,
+      "exception": null
+    },
+    {
+      "task": "custom-memory-heap-crash",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 1506.99,
+      "exception": null
+    },
+    {
+      "task": "db-wal-recovery",
+      "is_orig5": false,
+      "reward": 0.0,
+      "duration_s": 620.0,
+      "exception": null
+    },
+    {
+      "task": "fix-code-vulnerability",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 320.3,
+      "exception": null
+    },
+    {
+      "task": "fix-git",
+      "is_orig5": true,
+      "reward": 1.0,
+      "duration_s": 73.62,
+      "exception": null
+    },
+    {
+      "task": "git-leak-recovery",
+      "is_orig5": true,
+      "reward": 1.0,
+      "duration_s": 93.41,
+      "exception": null
+    },
+    {
+      "task": "git-multibranch",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 900.35,
+      "exception": null
+    },
+    {
+      "task": "kv-store-grpc",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 212.11,
+      "exception": null
+    },
+    {
+      "task": "large-scale-text-editing",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 632.79,
+      "exception": null
+    },
+    {
+      "task": "log-summary-date-ranges",
+      "is_orig5": true,
+      "reward": 1.0,
+      "duration_s": 77.91,
+      "exception": null
+    },
+    {
+      "task": "multi-source-data-merger",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 160.76,
+      "exception": null
+    },
+    {
+      "task": "nginx-request-logging",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 152.93,
+      "exception": null
+    },
+    {
+      "task": "openssl-selfsigned-cert",
+      "is_orig5": true,
+      "reward": 1.0,
+      "duration_s": 164.86,
+      "exception": null
+    },
+    {
+      "task": "password-recovery",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 267.07,
+      "exception": null
+    },
+    {
+      "task": "polyglot-c-py",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 749.35,
+      "exception": null
+    },
+    {
+      "task": "regex-log",
+      "is_orig5": true,
+      "reward": 1.0,
+      "duration_s": 267.61,
+      "exception": null
+    },
+    {
+      "task": "sanitize-git-repo",
+      "is_orig5": false,
+      "reward": 0.0,
+      "duration_s": 932.61,
+      "exception": "AgentTimeoutError"
+    },
+    {
+      "task": "sqlite-db-truncate",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 142.09,
+      "exception": null
+    },
+    {
+      "task": "sqlite-with-gcov",
+      "is_orig5": false,
+      "reward": 1.0,
+      "duration_s": 933.57,
+      "exception": "AgentTimeoutError"
+    }
+  ]
+}

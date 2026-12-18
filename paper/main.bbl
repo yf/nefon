@@ -1,4 +1,4 @@
-\begin{thebibliography}{30}
+\begin{thebibliography}{31}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -24,6 +24,12 @@ Vishvesh Bhat, Jay Vaghasiya, Muhammad~Ahmed Mohsin, and Asad Aali.
 \newblock Benchmarking the benchmarks: A validity audit of tool-calling
   evaluation.
 \newblock \emph{arXiv preprint arXiv:2607.02577}, 2026.
+
+\bibitem[catonooka and contributors(2026)]{catonooka2026nefon}
+catonooka and contributors.
+\newblock Nefon: Standalone {C++20}/{CUDA}/{HIP} serving engine for
+  single-{GPU} {EXL3}/{GGUF} {MoE} models (v0.4.22).
+\newblock \url{https://github.com/catonooka/nefon}, 2026.
 
 \bibitem[Chhikara et~al.(2025)Chhikara, Khant, Aryan, Singh, and
   Yadav]{chhikara2025mem0}

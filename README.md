@@ -1,4 +1,25 @@
-# Nefon
+# Nefon — Tri-Tier LSA Open-Science Repository
+
+> **Paper (`v1.1-paper`):** *Tri-Tier LSA: A Software Architecture Unifying Three-Tier KV Caching and Inherent Latent Episodic Memory for Multi-Tenant Coding and DevOps Agents* — Yuriy Filatov (`yuriy.filatov@gmail.com`).  
+> **PDF:** [`paper/Tri-Tier-LSA-2026.pdf`](paper/Tri-Tier-LSA-2026.pdf) | **Audit:** [`osaudit.toml`](osaudit.toml) (`osaudit --root .` exits `0`)
+
+### Paper ↔ Artifact Traceability Map
+
+| Paper Element | Reproduction / Extraction Command | Committed Data / Script File |
+| :--- | :--- | :--- |
+| **Core C++20/CUDA Engine** (Sec. 2–3) | `cmake --build nefon/build-dev && ctest` | `nefon/csrc/attention/qsa_paged_int8.cu`, `nefon/csrc/memory/lsa_memory_bank.cpp`, `nefon/include/lsa_memory_bank.hpp`, `nefon/csrc/server/http_server.cpp` |
+| **Agent Context Plugin** (Sec. 3.3) | `python3 research/test_nefon_context_e2e.py` | `hermes-plugin/nefon_context/__init__.py`, `hermes-plugin/lsa_memory/__init__.py` |
+| **Table 2 & Fig. 2** (3-Tier KV Scaling, 1.23M tok) | `python3 scripts/export_tables_csv.py` | `results/table2_kv_scaling.csv`, `research/THREE_TIER_KV_REPORT.md` |
+| **Table 3 & Fig. 3a** (LongMemEval 10-Tenant Ablation, 1.095M tok) | `python3 research/run_lme_isolated.py --limit 10` | `results/table3_longmemeval.csv`, `data/raw/longmemeval/lme_v04*.log` |
+| **Table 3 & Fig. 3b** (Stratified 60-Tenant Multilingual LME, 6.54M tok) | `python3 research/run_lme_multilingual.py --queries data/raw/longmemeval/lme60_queries_uk.json` | `results/table3b_lme60_multilingual.csv`, `data/raw/longmemeval/lme60_stratified_uk_xling_20261218.json` |
+| **Table 5 & Fig. 4** (TB2.1-20, τ²-bench-15, BFCL-100, AgentDojo) | `python3 scripts/extract_evidence.py` | `results/table4_agentic_benchmarks.csv`, `data/raw/{tb21,tau2,bfcl,agentdojo}/*` |
+| **Table 6** (30/30 CTest Verification & Security Isolation Matrix) | `python3 scripts/export_tables_csv.py` | `results/table5_verification.csv`, `data/raw/ctest/ctest_30_v0422_pr60_20261217.log` |
+| **All Figures (Figs. 1–4)** | `python3 paper/scripts/generate_figures.py` | `paper/figures/fig1..fig4.pdf` |
+| **Mechanical Audit (Gate 5)** | `osaudit --root .` / `osaudit results --inputs --rerun` | `osaudit.toml`, `results/evidence.json`, `scripts/extract_evidence.py` |
+
+---
+
+## Upstream Nefon Base Engine
 
 **Standalone C++20 inference engine (`nefon-serve`) for NVIDIA CUDA and AMD ROCm/HIP — serving 35B to 176B MoE models on a single 24 GB GPU with zero Python at runtime.**
 
