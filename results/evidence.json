@@ -27,6 +27,9 @@
  },
  "bfcl": {
   "v041": {
+   "latency_mean_s": 1.19,
+   "latency_p95_s": 2.55,
+   "latency_std_s": 2.13,
    "multi_turn_base": {
     "accuracy": 0.4666666666666667,
     "correct": 7,
@@ -38,7 +41,28 @@
     "total": 15
    }
   },
+  "v0422_100": {
+   "combined_accuracy": 0.72,
+   "combined_correct": 72,
+   "combined_total": 100,
+   "latency_mean_s": 0.86,
+   "latency_p95_s": 1.82,
+   "latency_std_s": 0.58,
+   "multi_turn_base": {
+    "accuracy": 0.6,
+    "correct": 30,
+    "total": 50
+   },
+   "parallel": {
+    "accuracy": 0.84,
+    "correct": 42,
+    "total": 50
+   }
+  },
   "v045": {
+   "latency_mean_s": 0.9,
+   "latency_p95_s": 1.83,
+   "latency_std_s": 0.99,
    "multi_turn_base": {
     "accuracy": 0.4666666666666667,
     "correct": 7,
@@ -56,15 +80,29 @@
   "bm25_k1": 1.5,
   "bucket_cap": 32,
   "bucket_size": 16,
+  "clock_slot_claimed": -2,
+  "clock_slot_empty": -1,
   "cluster_blk_size": 256,
-  "default_top_buckets": 96,
+  "default_top_buckets": 256,
+  "max_top_buckets": 1024,
   "min_beam_nodes": 48,
   "node_bucket_size": 4,
   "nope_dim": 64,
   "num_ret_layers": 6,
   "pool_size": 4,
   "qsa_top_k_blocks": 512,
+  "rrf_bm25_weight": 1.5,
+  "rrf_lsa_weight": 1.0,
   "shape_rank": 2
+ },
+ "ctest_v0422": {
+  "cpu_tests": 15,
+  "failed": 0,
+  "gpu_tests": 15,
+  "gpu_time_s": 29.86,
+  "passed": 30,
+  "total": 30,
+  "total_time_s": 35.41
  },
  "kv": {
   "hardware": {
@@ -450,6 +488,156 @@
    }
   }
  },
+ "lme60": {
+  "categories": 6,
+  "cross_tenant_leaks": 0,
+  "ingest_s": 2319.61,
+  "ingest_tok_per_s": 2818.4,
+  "macro_avg": {
+   "bm25": {
+    "mrr": 0.501,
+    "r1": 0.4555,
+    "r10": 0.6,
+    "r5": 0.5778
+   },
+   "hybrid_1_5_1_tb256": {
+    "mrr": 0.5602,
+    "r1": 0.4278,
+    "r10": 0.8389,
+    "r5": 0.7611
+   },
+   "lsa_tb256": {
+    "mrr": 0.3248,
+    "r1": 0.2056,
+    "r10": 0.6555,
+    "r5": 0.4944
+   }
+  },
+  "per_category": 10,
+  "scopes_dropped": 60,
+  "sessions": 2900,
+  "summary": {
+   "en_orig": {
+    "bm25": {
+     "latency_ms": 0.4,
+     "mrr": 0.9081,
+     "r1": 0.8833,
+     "r10": 0.9667,
+     "r3": 0.9167000000000001,
+     "r5": 0.9667
+    },
+    "hybrid_1_1_tb256": {
+     "mrr": 0.7043,
+     "r1": 0.5333,
+     "r10": 0.9667,
+     "r3": 0.85,
+     "r5": 0.95
+    },
+    "hybrid_1_5_1_tb256": {
+     "latency_ms": 41.98,
+     "mrr": 0.7685,
+     "r1": 0.6167,
+     "r10": 0.9833,
+     "r3": 0.9333,
+     "r5": 0.9667
+    },
+    "hybrid_tb96": {
+     "latency_ms": 37.0,
+     "mrr": 0.7457,
+     "r1": 0.6,
+     "r10": 0.9833,
+     "r3": 0.8667,
+     "r5": 0.9333
+    },
+    "lsa_tb256": {
+     "latency_ms": 43.33,
+     "mrr": 0.3641,
+     "r1": 0.25,
+     "r10": 0.6833,
+     "r3": 0.4,
+     "r5": 0.5
+    }
+   },
+   "en_para": {
+    "bm25": {
+     "latency_ms": 0.38,
+     "mrr": 0.5948,
+     "r1": 0.4833,
+     "r10": 0.8332999999999999,
+     "r3": 0.6833,
+     "r5": 0.7667
+    },
+    "hybrid_1_1_tb256": {
+     "mrr": 0.5683,
+     "r1": 0.4167,
+     "r10": 0.9167000000000001,
+     "r3": 0.6333,
+     "r5": 0.75
+    },
+    "hybrid_1_5_1_tb256": {
+     "latency_ms": 44.58,
+     "mrr": 0.5914,
+     "r1": 0.45,
+     "r10": 0.9,
+     "r3": 0.7167,
+     "r5": 0.8167
+    },
+    "hybrid_2_0_1_tb256": {
+     "mrr": 0.6067,
+     "r1": 0.4667,
+     "r10": 0.85,
+     "r3": 0.7333,
+     "r5": 0.8
+    },
+    "lsa_tb256": {
+     "latency_ms": 44.45,
+     "mrr": 0.287,
+     "r1": 0.15,
+     "r10": 0.65,
+     "r3": 0.35,
+     "r5": 0.4833
+    }
+   },
+   "uk_xling": {
+    "bm25": {
+     "latency_ms": 0.02,
+     "mrr": 0.0,
+     "r1": 0.0,
+     "r10": 0.0,
+     "r3": 0.0,
+     "r5": 0.0
+    },
+    "hybrid_1_5_1_tb256": {
+     "mrr": 0.3207,
+     "r1": 0.2167,
+     "r10": 0.6333,
+     "r3": 0.3667,
+     "r5": 0.5
+    },
+    "hybrid_tb96": {
+     "latency_ms": 41.19,
+     "mrr": 0.306,
+     "r1": 0.2167,
+     "r10": 0.5667,
+     "r3": 0.31670000000000004,
+     "r5": 0.4167
+    },
+    "lsa_tb256": {
+     "ans5": 0.4833,
+     "latency_ms": 46.92,
+     "mrr": 0.3234,
+     "r1": 0.2167,
+     "r10": 0.6333,
+     "r3": 0.3667,
+     "r5": 0.5
+    }
+   }
+  },
+  "tb96_budget": 96,
+  "tenants": 60,
+  "tokens": 6537553,
+  "total_queries": 180
+ },
  "meta": {
   "agentdojo_timings": {
    "v041_clean_s": 46,
@@ -559,6 +747,27 @@
    "wall_clock_rem_s": 41,
    "wall_clock_s": 820.69
   },
+  "v0422_20": {
+   "cache_hit_rate": 0.8609,
+   "mean_reward": 0.9,
+   "n_cache_tokens": 4581376,
+   "n_input_tokens": 5321603,
+   "n_output_tokens": 674942,
+   "orig5_duration_s": 677.41,
+   "orig5_min": 11,
+   "orig5_pass_rate": 1.0,
+   "orig5_passed": 5,
+   "orig5_rem_s": 17,
+   "orig5_total": 5,
+   "pass_rate": 0.9,
+   "passed": 18,
+   "timeout_exceptions": 3,
+   "total": 20,
+   "wall_clock_h": 2,
+   "wall_clock_min": 40,
+   "wall_clock_rem_s": 33,
+   "wall_clock_s": 9633.03
+  },
   "v045": {
    "errors": 0,
    "mean_reward": 1.0,
@@ -587,6 +796,14 @@
     "sha256": "f97b48d91c545c46f995b25df8665a4405c86101fd74b8e9ae4d70cb285838e4"
    },
    {
+    "path": "data/raw/tb21/v0422_pr60_20_result.json",
+    "sha256": "1865faf421a7893122fce8a994b44b08869cd5fa05a7b69172d0d4959eec6468"
+   },
+   {
+    "path": "data/raw/tb21/v0422_pr60_20_tasks.json",
+    "sha256": "44d1a46cb979eb9115e38271b232517acdb10c8634d82b6dc49976af647fb9bd"
+   },
+   {
     "path": "data/raw/tau2/v041_results.json",
     "sha256": "d117e64fa8c6140b7f1ae65f6a91a6f20ecac7e5d0d1e2c76b9b57f2d64e7234"
    },
@@ -603,12 +820,32 @@
     "sha256": "6815ef4eb5a663fe5502b8499daead7a8c72ae685bd72f4858fe73ff1f99c104"
    },
    {
+    "path": "data/raw/bfcl/v041_data_overall.csv",
+    "sha256": "51809d9c373335216045e6492369100f03368d68e64935e687ca0cbee3ab449d"
+   },
+   {
     "path": "data/raw/bfcl/v045_parallel_score.json",
     "sha256": "4b99d28a46596e5dacee94f11970771f1d89fbd74debae6d9c1dad883483f604"
    },
    {
     "path": "data/raw/bfcl/v045_multi_turn_base_score.json",
     "sha256": "67023ad2bed2bc2e89479ff70bf3eb09d51fe5cda6989e7ffd2ee5ad4ffe80ff"
+   },
+   {
+    "path": "data/raw/bfcl/v045_data_overall.csv",
+    "sha256": "39770d2f3f385fe9c870f3986ca1c66d9b5db83f4949d27aa8c1760997e79d7d"
+   },
+   {
+    "path": "data/raw/bfcl/v0422_pr60_100_parallel_score.json",
+    "sha256": "365a79b309d7d1aefc15a9b2099f88398739056f0bb301765e73a2237855a10d"
+   },
+   {
+    "path": "data/raw/bfcl/v0422_pr60_100_multi_turn_base_score.json",
+    "sha256": "ced7333efae61d5e9e9103972254735b43eedc6c764cefcd8a276fb834ecacc8"
+   },
+   {
+    "path": "data/raw/bfcl/v0422_pr60_100_data_overall.csv",
+    "sha256": "8e81985df22712579ec6c24baa7e1dc551e6b29f9466efce89576f7df159b6d8"
    },
    {
     "path": "data/raw/agentdojo/v041_banking_runs.jsonl",
@@ -639,6 +876,14 @@
     "sha256": "12a0e0b9a01b14f3cbfc3cbeccc4f539a8e3a61891373171999480303bc83119"
    },
    {
+    "path": "data/raw/longmemeval/lme60_stratified_uk_xling_20261218.json",
+    "sha256": "64f90e63e5e267fe64a468f5882fc44634592edbafcec836f85b7cc1feb54bd3"
+   },
+   {
+    "path": "data/raw/ctest/ctest_30_v0422_pr60_20261217.log",
+    "sha256": "3a1bda024aecbe20471ebf175acd0418bea46d05f7489e305f4b796b1a7e7fcd"
+   },
+   {
     "path": "data/raw/reports/baseline_v041_20261214.md",
     "sha256": "8544adf7398f197ae03aa480284b5cc97541dfb508a8eff55916814f1dd443b8"
    },
@@ -652,15 +897,23 @@
    },
    {
     "path": "nefon/include/lsa_memory_bank.hpp",
-    "sha256": "c5353cbd67ac4ec69f7350edb401b1ebdfba355583b72ff78cc8f1af012ade0b"
+    "sha256": "f3984b941c78997fedbacfdf523b3a44c9d196d2b265a6854f3e6b2b67fa10ea"
    },
    {
     "path": "nefon/csrc/memory/lsa_memory_bank.cpp",
-    "sha256": "0b052ad4ece246fb95223ce009d86beea3aa05d0998de29fdc6b8c51d1e9937f"
+    "sha256": "720c4274057283646d18fcb68e3259a62312d36a0d60a754912a189cea0e5001"
+   },
+   {
+    "path": "nefon/csrc/server/http_server.cpp",
+    "sha256": "c0957352e6317d70485575b7d8f06ba1bed56d522b8e3ea5e9d88d8867e6b446"
+   },
+   {
+    "path": "nefon/csrc/attention/qsa_paged_int8.cu",
+    "sha256": "1795bb5acd5740760e6732a28c3ce4bc6b60f56fd1cba61dde8fa760f9b37d71"
    }
   ],
-  "commit": "13a7723850492947353716f8a548233c694fb06a",
-  "now": "2026-12-15T14:30:03+00:00",
-  "osaudit": "0.8.1"
+  "commit": "4dcd92018061d6fe3c13a9433dd895e5b75c2474",
+  "now": "2026-12-18T06:05:06+00:00",
+  "osaudit": "0.8.2"
  }
 }

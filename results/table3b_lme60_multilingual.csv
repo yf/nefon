@@ -1,0 +1,18 @@
+regime,mode,r1_pct,r3_pct,r5_pct,r10_pct,ans5_pct,mrr,latency_ms
+EN_ORIG (Original English),UTF-8 BM25,88.3,91.7,96.7,96.7,,0.908,0.4
+EN_ORIG (Original English),Hybrid 1:1 (K_b=256),53.3,85.0,95.0,96.7,,0.704,
+EN_ORIG (Original English),"Hybrid 1.5:1 (K_b=256, default)",61.7,93.3,96.7,98.3,,0.768,41.98
+EN_ORIG (Original English),Hybrid 1:1 (K_b=96),60.0,86.7,93.3,98.3,,0.746,37.0
+EN_ORIG (Original English),Pure LSA (K_b=256),25.0,40.0,50.0,68.3,,0.364,43.33
+"UK_XLING (Ukrainian->English, 0 Latin)",UTF-8 BM25,0.0,0.0,0.0,0.0,,0.0,0.02
+"UK_XLING (Ukrainian->English, 0 Latin)","Hybrid 1.5:1 (K_b=256, default)",21.7,36.7,50.0,63.3,,0.321,
+"UK_XLING (Ukrainian->English, 0 Latin)",Hybrid 1:1 (K_b=96),21.7,31.7,41.7,56.7,,0.306,41.19
+"UK_XLING (Ukrainian->English, 0 Latin)",Pure LSA (K_b=256),21.7,36.7,50.0,63.3,48.3,0.323,46.92
+EN_PARA (Low-Overlap Paraphrase),UTF-8 BM25,48.3,68.3,76.7,83.3,,0.595,0.38
+EN_PARA (Low-Overlap Paraphrase),Hybrid 1:1 (K_b=256),41.7,63.3,75.0,91.7,,0.568,
+EN_PARA (Low-Overlap Paraphrase),"Hybrid 1.5:1 (K_b=256, default)",45.0,71.7,81.7,90.0,,0.591,44.58
+EN_PARA (Low-Overlap Paraphrase),Hybrid 2.0:1 (K_b=256),46.7,73.3,80.0,85.0,,0.607,
+EN_PARA (Low-Overlap Paraphrase),Pure LSA (K_b=256),15.0,35.0,48.3,65.0,,0.287,44.45
+Macro-Average (180 queries),UTF-8 BM25,45.6,,57.8,60.0,,0.501,
+Macro-Average (180 queries),"Hybrid 1.5:1 (K_b=256, default)",42.8,,76.1,83.9,,0.56,
+Macro-Average (180 queries),Pure LSA (K_b=256),20.6,,49.4,65.5,,0.325,
